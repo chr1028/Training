@@ -103,7 +103,7 @@ const MM_PER_STROKE    = 1.5;
 const STROKES_PER_JACK = Math.ceil(LIFT_HEIGHT_MM / MM_PER_STROKE);
 
 const OBJECTS = [
-  { name: "Cruise Ship With 6000 People", kg: 620000,   sprite: "🛳", jacks: 62 },
+  { name: "Eight Trucks", kg: 80000,   sprite: "🚚", jacks: 8 },
 ];
 
 /* =======================================================================
@@ -241,9 +241,6 @@ document.getElementById("startBtn").addEventListener("click", () => {
 
   document.getElementById("setup").classList.remove("active");
   document.getElementById("main").classList.add("active");
-  
-  resize();
-  
   initRun();
   requestAnimationFrame(loop);
 });
