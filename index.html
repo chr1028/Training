@@ -450,26 +450,26 @@ function draw() {
     ctx.save();
     ctx.translate(jx, jy);
     ctx.rotate(ang + Math.PI / 2);
-    ctx.fillStyle = active ? "#2ea043" : "#30363d";
+    ctx.fillStyle = active ? "#c0392b" : "#922b21";
     ctx.fillRect(-10, -6, 20, 12);
     const frac = jackHeights[i] / LIFT_HEIGHT_MM;
-    ctx.strokeStyle = active ? "#f0c040" : "#6e7681";
+    ctx.strokeStyle = active ? "#c0392b" : "#922b21";
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -18 - 10 * frac); ctx.stroke();
     ctx.restore();
 
     const px = jx + Math.cos(ang) * 26;
     const py = jy + Math.sin(ang) * 26;
-    ctx.fillStyle = "#21262d";
+    ctx.fillStyle = "#7f8c8d";
     ctx.fillRect(px - 5, py - 5, 10, 10);
-    ctx.strokeStyle = "#484f58";
+    ctx.strokeStyle = "#8b5a2b";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(jx + Math.cos(ang) * 6, jy + Math.sin(ang) * 6);
     ctx.lineTo(px, py);
     ctx.stroke();
 
-    ctx.fillStyle = active ? "#f0c040" : "#6e7681";
+    ctx.fillStyle = active ? "#c0392b" : "#922b21"
     ctx.font = "11px system-ui";
     ctx.textAlign = "center";
     ctx.fillText(`${jackHeights[i].toFixed(0)}mm`, jx, jy + 26);
@@ -481,9 +481,9 @@ function draw() {
   const ang = angFrom + (angTo - angFrom) * walkProgress;
   const px2 = cx + Math.cos(ang) * (ringR + 30);
   const py2 = cy + Math.sin(ang) * (ringR + 30);
-  ctx.fillStyle = "#58a6ff";
+  ctx.fillStyle = "#000000";
   ctx.beginPath(); ctx.arc(px2, py2, 7, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#1f6feb";
+  ctx.fillStyle = "#000000";
   ctx.beginPath(); ctx.ellipse(px2, py2 + 10, 12, 6, 0, 0, Math.PI * 2); ctx.fill();
 }
 
