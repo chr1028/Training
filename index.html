@@ -241,6 +241,9 @@ document.getElementById("startBtn").addEventListener("click", () => {
 
   document.getElementById("setup").classList.remove("active");
   document.getElementById("main").classList.add("active");
+  
+  resize();
+  
   initRun();
   requestAnimationFrame(loop);
 });
