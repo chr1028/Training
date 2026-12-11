@@ -19,7 +19,6 @@
   }
   canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
 
-  /* ---- Info banners at top ---- */
   #infoBanner1 {
     position: fixed;
     top: 0; left: 0; right: 0;
@@ -132,8 +131,10 @@
     z-index: 70;
     display: none;
     overflow: hidden;
+    transition: width 0.2s, height 0.2s;
   }
   #aimOverlay.visible { display: block; }
+  #aimOverlay.wide { width: 420px; height: 150px; }
   #aimCanvas { width: 100%; height: 100%; display: block; }
 
   #speedBanner {
@@ -157,13 +158,11 @@
   <canvas id="gameCanvas"></canvas>
 </div>
 
-<!-- Info Banner 1 -->
 <div id="infoBanner1">
   Only 80% spawn with stone. These players decrease until one remains. Run to the right. Survivors can lift same stone.
   <button class="bannerClose" id="closeInfo1">×</button>
 </div>
 
-<!-- Info Banner 2 -->
 <div id="infoBanner2">
   Plan simultaneous spear throwing &amp; strategies via Twitch chat! Your in‑game name is shown above your character.
   <button class="bannerClose" id="closeInfo2">×</button>
@@ -202,8 +201,8 @@
   var SYNC_INTERVAL = 500;
   var SPEAR_SPAWN_INTERVAL = 10000;
   var PIXELS_PER_METER = 6;
-  var BASE_SPEED = 4;                   // m/s for 1 carrier pressing right
-  var AIM_RANGE_FRAC = 0.20;
+  var BASE_SPEED = 4;
+  var AIM_RANGE_FRAC = 0.20;   // base 20% each side
   var MIN_SPEAR_LAND = 1500;
   var MAX_SPEAR_LAND = 2500;
   var VIEWPORT_METERS = 60;
@@ -216,15 +215,15 @@
   var myName = COLORS[Math.floor(Math.random()*COLORS.length)] + ANIMALS[Math.floor(Math.random()*ANIMALS.length)];
 
   /* =====================================================================
-     LOCAL STATE — stone spawns already ON the player's head
+     LOCAL STATE
      ===================================================================== */
   var local = {
     name: myName,
     role: Math.random() < 0.8 ? 'stone' : 'hater',
     meters: 0,
-    hasStone: true,          // ← spawns with stone automatically
-    carrying: true,          // ← already carrying
-    handRaised: false,       // ↓ press up to raise; but already carrying
+    hasStone: true,
+    carrying: true,
+    handRaised: false,
     spears: [],
     lastSpearSpawn: Date.now(),
     aiming: false,
@@ -237,10 +236,11 @@
     carryCount: 1,
     _startedRunning: false,
     _multiCarry: false,
-    dirInput: 0
+    dirInput: 0,
+    _aimMoved: false,
+    _thrown: false
   };
 
-  // Haters start without stone/carrying
   if (local.role === 'hater') {
     local.hasStone = false;
     local.carrying = false;
@@ -282,7 +282,7 @@
   resize();
 
   /* =====================================================================
-     SCROLL / TREADMILL
+     SCROLL STATE
      ===================================================================== */
   var worldOffset = 0;
 
@@ -333,8 +333,11 @@
       local.handRaised = !local.handRaised;
       syncLocal();
     } else {
-      if (local.aiming) throwSpear();
-      else tryEnterAim();
+      if (local.aiming) {
+        if (local._aimMoved) throwSpear();
+      } else {
+        tryEnterAim();
+      }
     }
   }
 
@@ -375,26 +378,36 @@
       btnUp.textContent = '↑';
       btnDown.textContent = '↓';
     } else {
-      btnUp.textContent = 'Throw';
+      btnUp.textContent = local.aiming ? (local._aimMoved ? 'Throw!' : 'Aim') : 'Throw';
       btnDown.textContent = 'Combine';
     }
   }
-  updateButtons();
 
   function updateBlink() {
     btnUp.classList.remove('blink');
     btnRight.classList.remove('blink');
     btnLeft.classList.remove('blink');
+
     if (local.role === 'stone') {
       if (!local.handRaised) {
         btnUp.classList.add('blink');
       } else if (!local._startedRunning) {
         btnRight.classList.add('blink');
       }
-    } else if (local.aiming) {
-      btnLeft.classList.add('blink'); btnRight.classList.add('blink');
+    } else {
+      if (!local.aiming && canReachTarget()) {
+        btnUp.classList.add('blink'); // throw available
+      } else if (local.aiming) {
+        if (!local._aimMoved) {
+          btnLeft.classList.add('blink');
+          btnRight.classList.add('blink');
+        } else {
+          btnUp.classList.add('blink'); // ready to throw
+        }
+      } else if (local._thrown) {
+        btnRight.classList.add('blink');
+      }
     }
-    if (local.throwLanding !== null) btnLeft.classList.add('blink');
   }
   setInterval(updateBlink, 300);
 
@@ -411,6 +424,19 @@
     return best;
   }
 
+  function getCarrierCountFor(targetId) {
+    var t = peers[targetId];
+    if (!t) return 1;
+    return Math.max(1, t.carryCount || 1);
+  }
+
+  function getAimRangeFraction(targetId) {
+    // Each additional carrier doubles the range
+    var n = getCarrierCountFor(targetId);
+    var mult = Math.pow(2, Math.max(0, n - 1));
+    return AIM_RANGE_FRAC * mult; // 20%, 40%, 80%, 160%...
+  }
+
   function canReachTarget() {
     if (local.role !== 'hater' || local.spears.length === 0) return false;
     var tid = findLastStoneRunner();
@@ -419,33 +445,42 @@
     if (!t) return false;
     var maxRange = Math.max.apply(null, local.spears);
     var dist = t.meters - local.meters;
-    var extra = VIEWPORT_METERS * AIM_RANGE_FRAC;
+    var extra = VIEWPORT_METERS * getAimRangeFraction(tid);
     return dist > 0 && maxRange >= dist - extra;
   }
 
   function tryEnterAim() {
     if (!canReachTarget()) return;
     local.aiming = true;
+    local._aimMoved = false;
+    local._thrown = false;
     local.targetId = findLastStoneRunner();
     local.aimX = 0.5;
     aimOverlay.classList.add('visible');
+    var frac = getAimRangeFraction(local.targetId);
+    if (frac > AIM_RANGE_FRAC * 1.5) aimOverlay.classList.add('wide');
+    else aimOverlay.classList.remove('wide');
+    updateButtons();
     syncLocal();
   }
 
   setInterval(function() {
     if (!local.aiming) return;
     var sp = 0.02;
+    if (leftPressed || rightPressed) local._aimMoved = true;
     if (leftPressed) local.aimX = Math.max(0, local.aimX - sp);
     if (rightPressed) local.aimX = Math.min(1, local.aimX + sp);
+    if (local._aimMoved) updateButtons();
   }, 50);
 
   function throwSpear() {
-    if (!local.aiming) return;
+    if (!local.aiming || !local._aimMoved) return;
     var tid = local.targetId;
     if (!tid || !peers[tid]) return;
     var t = peers[tid];
     var maxRange = Math.max.apply(null, local.spears);
-    var offsetFrac = (local.aimX - 0.5) * 2 * AIM_RANGE_FRAC;
+    var frac = getAimRangeFraction(tid);
+    var offsetFrac = (local.aimX - 0.5) * 2 * frac;
     var landingMeters = t.meters + offsetFrac * VIEWPORT_METERS;
     var idx = local.spears.indexOf(maxRange);
     if (idx !== -1) local.spears.splice(idx, 1);
@@ -459,7 +494,10 @@
 
     local.aiming = false;
     local.targetId = null;
+    local._thrown = true;
     aimOverlay.classList.remove('visible');
+    aimOverlay.classList.remove('wide');
+    updateButtons();
     syncLocal();
   }
 
@@ -525,18 +563,21 @@
     local._startedRunning = false;
     local.lastSpearSpawn = Date.now();
     local.dirInput = 0;
+    local._aimMoved = false;
+    local._thrown = false;
     for (var id in peers) {
       if (!peers.hasOwnProperty(id)) continue;
       var p = peers[id];
       if (p) p.meters = 0;
     }
+    aimOverlay.classList.remove('wide');
     syncLocal();
     updateButtons();
     updateStats();
   }
 
   /* =====================================================================
-     SPEAR SPAWN (haters only)
+     SPEAR SPAWN
      ===================================================================== */
   setInterval(function() {
     if (local.role !== 'hater') return;
@@ -548,7 +589,7 @@
   }, 500);
 
   /* =====================================================================
-     GAME LOOP — treadmill movement
+     GAME LOOP
      ===================================================================== */
   var lastTime = performance.now();
 
@@ -556,24 +597,19 @@
     var dt = Math.min((now - lastTime) / 1000, 0.1);
     lastTime = now;
 
-    // dirInput from arrows
     if (leftPressed && !rightPressed) local.dirInput = -1;
     else if (rightPressed && !leftPressed) local.dirInput = 1;
     else local.dirInput = 0;
 
-    // Combined direction
     var combined = computeCombinedDirection();
     local._multiCarry = combined.carriers > 1;
     if (local._multiCarry) speedBanner.classList.add('visible');
     else speedBanner.classList.remove('visible');
 
-    // Scroll the world ONLY if there's a non-zero combined speed
     if (combined.carriers > 0 && combined.speed !== 0) {
       var scrollDelta = combined.speed * BASE_SPEED * dt;
       worldOffset += scrollDelta;
       if (worldOffset < 0) worldOffset = 0;
-
-      // Every carrying player rides the treadmill
       local.meters = worldOffset;
       for (var pid in peers) {
         if (!peers.hasOwnProperty(pid)) continue;
@@ -585,14 +621,15 @@
       }
     }
 
-    // Start running flag
     if (local.carrying && local.dirInput !== 0) local._startedRunning = true;
 
-    // Hater aim validity
     if (local.role === 'hater' && local.aiming && !canReachTarget()) {
       local.aiming = false;
       local.targetId = null;
+      local._aimMoved = false;
       aimOverlay.classList.remove('visible');
+      aimOverlay.classList.remove('wide');
+      updateButtons();
     }
 
     updateStats();
@@ -609,20 +646,17 @@
 
     var groundY = h * 0.68;
 
-    // Sky
     var skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
     skyGrad.addColorStop(0, '#1a2a4a');
     skyGrad.addColorStop(1, '#4a5a7a');
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, w, groundY);
 
-    // Sun
     ctx.beginPath();
     ctx.arc(w * 0.8, h * 0.2, 30, 0, Math.PI * 2);
     ctx.fillStyle = '#ffdd57';
     ctx.fill();
 
-    // Hills scroll with worldOffset
     ctx.fillStyle = '#2a3a2a';
     ctx.beginPath();
     ctx.moveTo(0, groundY);
@@ -634,18 +668,15 @@
     ctx.closePath();
     ctx.fill();
 
-    // Ground
     var groundGrad = ctx.createLinearGradient(0, groundY, 0, h);
     groundGrad.addColorStop(0, '#5a4a2a');
     groundGrad.addColorStop(1, '#2a1a0a');
     ctx.fillStyle = groundGrad;
     ctx.fillRect(0, groundY, w, h - groundY);
 
-    // Grass
     ctx.fillStyle = '#3a5a2a';
     ctx.fillRect(0, groundY - 4, w, 8);
 
-    // Pebbles scroll with worldOffset
     var pebbleOffset = (worldOffset * PIXELS_PER_METER) % 60;
     ctx.fillStyle = '#7a6a4a';
     for (var i = -1; i < w / 60 + 1; i++) {
@@ -657,7 +688,6 @@
 
     var centerX = w / 2;
 
-    // Players — local always centered
     for (var id in peers) {
       if (!peers.hasOwnProperty(id)) continue;
       var p = peers[id];
@@ -667,7 +697,6 @@
       drawPlayer(ctx, px2, groundY, p, id === myName);
     }
 
-    // Blinking landing target
     if (local.throwLanding !== null && local.throwStart !== null) {
       var elapsed = Date.now() - local.throwStart;
       if (elapsed < local.throwDuration) {
@@ -686,7 +715,6 @@
       }
     }
 
-    // Aim overlay
     if (local.aiming && local.targetId && peers[local.targetId]) {
       aimOverlay.classList.add('visible');
       renderAim();
@@ -709,35 +737,28 @@
     c.fillStyle = bodyColor;
     c.lineWidth = 3;
 
-    // Head
     c.beginPath();
     c.arc(0, -30, 8, 0, Math.PI * 2);
     c.fill();
 
-    // Body
     c.beginPath();
     c.moveTo(0, -22); c.lineTo(0, -6);
 
-    // Arms
     if (p.role === 'stone' && p.carrying && p.handRaised) {
       c.moveTo(0, -18); c.lineTo(-10, -50);
       c.moveTo(0, -18); c.lineTo(10, -50);
     } else if (p.role === 'stone' && p.carrying) {
       c.moveTo(0, -18); c.lineTo(-12, -26);
       c.moveTo(0, -18); c.lineTo(12, -26);
-    } else if (p.handRaised) {
-      c.moveTo(0, -18); c.lineTo(0, -38);
     } else {
       c.moveTo(0, -18); c.lineTo(Math.cos(swing) * 12, -18 + Math.sin(swing) * 12);
       c.moveTo(0, -18); c.lineTo(-Math.cos(swing) * 12, -18 + Math.sin(swing) * 12);
     }
 
-    // Legs
     c.moveTo(0, -6); c.lineTo(Math.sin(swing) * 12, 6);
     c.moveTo(0, -6); c.lineTo(-Math.sin(swing) * 12, 6);
     c.stroke();
 
-    // Stone overhead
     if (p.role === 'stone' && p.carrying && p.handRaised) {
       c.beginPath();
       c.arc(0, -58, 10, 0, Math.PI * 2);
@@ -756,7 +777,6 @@
       c.stroke();
     }
 
-    // Multi-carry label
     if (p.role === 'stone' && p.carrying && p.carryCount > 1) {
       c.fillStyle = '#ffdd57';
       c.font = 'bold 10px sans-serif';
@@ -764,7 +784,6 @@
       c.fillText('Runners carrying This Stone: ' + p.carryCount, 0, -78);
     }
 
-    // Spear
     if (p.role === 'hater' && p.spears && p.spears.length) {
       var maxR = Math.max.apply(null, p.spears);
       c.beginPath();
@@ -779,13 +798,11 @@
       c.fillText(maxR.toFixed(0) + 'm', 12 + maxR * 0.5 + 2, -10 - maxR * 0.3);
     }
 
-    // Meters
     c.fillStyle = isSelf ? '#ffdd57' : '#ffffff';
     c.font = 'bold 12px sans-serif';
     c.textAlign = 'center';
     c.fillText(p.meters.toFixed(1) + 'm', 0, -94);
 
-    // Name / Hater
     c.font = '11px sans-serif';
     if (p.role === 'hater') {
       c.strokeStyle = '#e94560';
@@ -818,6 +835,7 @@
 
     var centerX = w / 2;
     var groundY = h * 0.72;
+    var frac = getAimRangeFraction(tid);
     var scale = 0.3;
 
     aimCtx.fillStyle = '#2a1a0a';
@@ -863,7 +881,7 @@
   requestAnimationFrame(drawScene);
 
   /* =====================================================================
-     TRYSTERO (async)
+     TRYSTERO — proper peer merging so other players appear correctly
      ===================================================================== */
   var room = null;
   var playerState = null;
@@ -876,7 +894,7 @@
   script.textContent = [
     'import { joinRoom } from "https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm";',
     'try {',
-    '  const room = joinRoom({ appId: "stone-push-sim-scene1-v10" }, "main");',
+    '  const room = joinRoom({ appId: "stone-push-sim-scene1-v11" }, "main");',
     '  window.__trysteroReady = { room };',
     '} catch (e) {',
     '  console.warn("Trystero unavailable:", e);',
@@ -921,8 +939,6 @@
       gameState = room.makeState('game', {
         runners: 0,
         haters: 0,
-        multiCarry: false,
-        multiCarryCount: 1,
         resetToken: 0
       });
 
@@ -951,12 +967,35 @@
       };
       setInterval(syncLocal, SYNC_INTERVAL);
 
+      // CRITICAL FIX: use room.onPeerJoin / onPeerLeave for reliable peer tracking
+      // and merge every peer's user state on each change.
+      room.onPeerJoin(function(peerId) {
+        // Ask them for their state via a broadcast
+        syncLocal();
+      });
+
+      room.onPeerLeave(function(peerId) {
+        // Remove any peers whose id matches
+        for (var pid in peers) {
+          if (pid === local.name) continue;
+          if (peers[pid] && peers[pid]._peerId === peerId) {
+            delete peers[pid];
+          }
+        }
+        updateStats();
+      });
+
+      // Merge every user-state update into the peers map.
+      // Trystero's getAll returns an object keyed by peer id.
       playerState.onChange(function(all) {
+        var seenSelf = false;
         for (var id in all) {
           if (!all.hasOwnProperty(id)) continue;
           var s = all[id];
-          if (!s) continue;
+          if (!s || !s.name) continue;
           if (id === room.selfId) {
+            seenSelf = true;
+            // Merge authoritative remote values into local
             local.meters = s.meters;
             local.hasStone = s.hasStone;
             local.carrying = s.carrying;
@@ -973,9 +1012,30 @@
             if (s.role) local.role = s.role;
             peers[local.name] = local;
           } else {
-            peers[s.name || id] = s;
+            // Store remote peer under their name, tag with peer id
+            var remote = {
+              name: s.name,
+              role: s.role,
+              meters: s.meters || 0,
+              hasStone: !!s.hasStone,
+              carrying: !!s.carrying,
+              handRaised: !!s.handRaised,
+              spears: s.spears || [],
+              aiming: !!s.aiming,
+              aimX: s.aimX,
+              targetId: s.targetId,
+              throwLanding: s.throwLanding,
+              throwStart: s.throwStart,
+              throwDuration: s.throwDuration,
+              hit: !!s.hit,
+              carryCount: s.carryCount || 1,
+              dirInput: s.dirInput || 0,
+              _peerId: id
+            };
+            peers[remote.name] = remote;
           }
         }
+        // Remove peers that no longer exist in state
         for (var pid in peers) {
           if (pid === local.name) continue;
           var found = false;
@@ -987,11 +1047,21 @@
         updateStats();
       });
 
+      // Also sync on a timer as a fallback
+      setInterval(function() {
+        syncLocal();
+      }, SYNC_INTERVAL);
+
       sendThrow.onMessage = function(data) {
         applyThrow(data.targetId, data.landingMeters, data.duration, false);
       };
 
       sendReset.onMessage = function() { applyReset(); };
+
+      // Initial sync broadcast
+      setTimeout(syncLocal, 300);
+      setTimeout(syncLocal, 1000);
+      setTimeout(syncLocal, 2500);
 
       updateStats();
     } catch (e) {
