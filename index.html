@@ -14,59 +14,10 @@
   }
   canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
 
-  /* Top info banner — not a modal, always visible over the game */
-  #infoBanner {
-    position: fixed;
-    top: 0; left: 0; right: 0;
-    background: rgba(22,33,62,0.95);
-    border-bottom: 2px solid #e94560;
-    padding: 10px 44px 10px 16px;
-    font-size: 0.85rem;
-    line-height: 1.4;
-    color: #ccd;
-    z-index: 80;
-    text-align: center;
-  }
-  #infoBanner .close {
-    position: absolute;
-    top: 6px; right: 10px;
-    background: transparent;
-    border: none;
-    color: #e94560;
-    font-size: 1.3rem;
-    cursor: pointer;
-    padding: 4px 8px;
-    line-height: 1;
-  }
-
-  /* Twitch prompt banner */
-  #twitchBanner {
-    position: fixed;
-    top: 60px; left: 0; right: 0;
-    background: rgba(20,10,30,0.9);
-    border-bottom: 1px solid #9147ff;
-    padding: 8px 44px 8px 16px;
-    font-size: 0.8rem;
-    color: #d8c8ff;
-    z-index: 79;
-    text-align: center;
-  }
-  #twitchBanner .close {
-    position: absolute;
-    top: 4px; right: 10px;
-    background: transparent;
-    border: none;
-    color: #b48cff;
-    font-size: 1.2rem;
-    cursor: pointer;
-    padding: 4px 8px;
-    line-height: 1;
-  }
-
-  /* Stats top-right (below banners) */
+  /* Stats top-right */
   #stats {
     position: fixed;
-    top: 110px; right: 12px;
+    top: 12px; right: 12px;
     background: rgba(10,10,20,0.8);
     border: 1px solid #334;
     border-radius: 10px;
@@ -131,7 +82,7 @@
   /* Aim overlay */
   #aimOverlay {
     position: fixed;
-    top: 140px; right: 12px;
+    top: 60px; right: 12px;
     width: 280px; height: 150px;
     border: 2px solid #e94560;
     border-radius: 8px;
@@ -162,18 +113,6 @@
 <body>
 
 <canvas id="gameCanvas"></canvas>
-
-<!-- Info banner (dismissible) -->
-<div id="infoBanner">
-  Only 80% spawn with stone. These players decrease until one remains. Run to the right. Survivors can lift same stone.
-  <button class="close" id="closeInfo">×</button>
-</div>
-
-<!-- Twitch banner (dismissible) -->
-<div id="twitchBanner">
-  Plan simultaneous spear throwing &amp; strategies via Twitch chat! Your in‑game name is shown below your character.
-  <button class="close" id="closeTwitch">×</button>
-</div>
 
 <!-- Stats -->
 <div id="stats">
@@ -220,7 +159,6 @@ const SPEAR_SPAWN_INTERVAL = 10000;
 const PIXELS_PER_METER = 6;
 const SCREEN_SCROLL_LEFT = 0.20;
 const SCREEN_SCROLL_RIGHT = 0.80;
-const MIDDLE_STOP = 0.58;
 const RUN_SPEED = 4;
 const AIM_RANGE_FRAC = 0.20;
 const MIN_SPEAR_LAND = 1500;
@@ -237,7 +175,7 @@ const myName = COLORS[Math.floor(Math.random()*COLORS.length)] + ANIMALS[Math.fl
 /* =====================================================================
    TRYSTERO ROOM
    ===================================================================== */
-const room = joinRoom({ appId: 'stone-push-sim-scene1-v4' }, 'main');
+const room = joinRoom({ appId: 'stone-push-sim-scene1-v5' }, 'main');
 
 const local = {
   name: myName,
@@ -286,11 +224,6 @@ const btnUp = document.getElementById('btnUp');
 const btnDown = document.getElementById('btnDown');
 const restartBtn = document.getElementById('restartBtn');
 const speedBanner = document.getElementById('speedBanner');
-const infoBanner = document.getElementById('infoBanner');
-const twitchBanner = document.getElementById('twitchBanner');
-
-document.getElementById('closeInfo').addEventListener('click', () => infoBanner.style.display = 'none');
-document.getElementById('closeTwitch').addEventListener('click', () => twitchBanner.style.display = 'none');
 
 function resize() {
   canvas.width = canvas.clientWidth;
@@ -468,12 +401,10 @@ sendThrow.onMessage = ({ targetId, landingMeters, duration }) => {
     if (local.role !== 'stone') return;
     if (Math.abs(local.meters - landingMeters) < 2) {
       if (local.carrying || local.hasStone) {
-        // Lose stone only
         local.hasStone = false;
         local.carrying = false;
         local.handRaised = false;
       } else {
-        // Already without stone → become hater
         local.role = 'hater';
         local.spears = [12];
         local.hit = true;
@@ -517,7 +448,6 @@ function updateBlink() {
     btnLeft.classList.add('blink');
     btnRight.classList.add('blink');
   }
-  // Back button blink when targeted
   if (local.throwLanding !== null) {
     btnLeft.classList.add('blink');
   }
@@ -539,7 +469,6 @@ function checkMultiCarry() {
   for (const ids of Object.values(groups)) {
     if (ids.includes(room.selfId)) myCount = ids.length;
   }
-  const wasMulti = local._multiCarry;
   local.carryCount = myCount;
   local._multiCarry = myCount > 1;
   if (local._multiCarry) speedBanner.classList.add('visible');
@@ -583,9 +512,15 @@ function render() {
   // Sky gradient
   const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
   skyGrad.addColorStop(0, '#1a2a4a');
-  skyGrad.addColorStop(1, '#3a4a6a');
+  skyGrad.addColorStop(1, '#4a5a7a');
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, canvas.width, groundY);
+
+  // Sun
+  ctx.beginPath();
+  ctx.arc(canvas.width * 0.8, groundY * 0.3, 30, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffdd57';
+  ctx.fill();
 
   // Distant hills
   ctx.fillStyle = '#2a3a2a';
@@ -601,21 +536,25 @@ function render() {
 
   // Ground
   const groundGrad = ctx.createLinearGradient(0, groundY, 0, canvas.height);
-  groundGrad.addColorStop(0, '#4a3a2a');
+  groundGrad.addColorStop(0, '#5a4a2a');
   groundGrad.addColorStop(1, '#2a1a0a');
   ctx.fillStyle = groundGrad;
   ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
 
-  // Scroll texture
+  // Grass line
+  ctx.fillStyle = '#3a5a2a';
+  ctx.fillRect(0, groundY - 4, canvas.width, 8);
+
+  // Scroll texture (rocks/pebbles)
   const scrollFactor = local._multiCarry ? 2 : 1;
   const scrollSpeed = 40 * scrollFactor;
   const offset = (Date.now() / 1000 * scrollSpeed) % 60;
-  ctx.fillStyle = '#6a5a3a';
+  ctx.fillStyle = '#7a6a4a';
   for (let i = -1; i < canvas.width / 60 + 1; i++) {
     const x = i * 60 - offset + (camMeters * PIXELS_PER_METER % 60);
-    ctx.fillRect(x, groundY + 10, 30, 4);
-    ctx.fillRect(x + 15, groundY + 30, 20, 4);
-    ctx.fillRect(x + 5, groundY + 50, 25, 3);
+    ctx.fillRect(x, groundY + 12, 30, 5);
+    ctx.fillRect(x + 15, groundY + 32, 20, 4);
+    ctx.fillRect(x + 5, groundY + 52, 25, 3);
   }
 
   // Players
@@ -742,7 +681,6 @@ function drawPlayer(c, x, y, p, isSelf) {
     c.strokeStyle = '#e94560';
     c.fillStyle = '#e94560';
     c.lineWidth = 1.5;
-    // Crossed name
     c.fillText(p.name || '', 0, -92);
     const tw = c.measureText(p.name || '').width;
     c.beginPath();
