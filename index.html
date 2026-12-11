@@ -1,1 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Stone Push Simulation</title>
+  <style>
+    /* ---------- GLOBAL ---------- */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: #111;
+      color: #eee;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      touch-action: manipulation;
+    }
 
+    /* ---------- SCENE 0 : LOBBY ---------- */
+    #scene0 {
+      position: fixed; inset: 0;
+      display: flex; flex-direction: column;
+      background: #1a1a2e;
+      z-index: 10;
+      overflow-y: auto;
+    }
+    .lobby-header {
+      padding: 16px;
+      background: #16213e;
+      text-align: center;
+      border-bottom: 2px solid #0f3460;
+    }
+    .lobby-header h1 { font-size: 1.4rem; }
+    .lobby-form {
+      padding: 12px 16px;
+      display: flex; flex-direction: column; gap: 10px;
+      background: #16213e;
+    }
+    .lobby-form label { font-size: 0.85rem; color: #aab; }
+    .lobby-form input {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #334;
+      background: #0f3460;
+      color: #fff;
+      font-size: 1rem;
+    }
+    .career-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+      gap: 8px;
+      padding: 12px 16px;
+      background: #0f3460;
+    }
+    .career-btn {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 8px 4px;
+      background: #1a1a2e;
+      border: 2px solid transparent;
+      border-radius: 10px;
+      font-size: 0.7rem;
+      text-align: center;
+      color: #ccd;
+      transition: border 0.15s, background 0.15s;
+    }
+    .career-btn .emoji { font-size: 1.6rem; line-height: 1.2; }
+    .career-btn.selected {
+      border-color: #e94560;
+      background: #2a2a4a;
+      color: #fff;
+    }
+    .lobby-footer {
+      padding: 12px 16px 24px;
+      background: #16213e;
+      border-top: 2px solid #0f3460;
+    }
+    #joinBtn {
+      width: 100%;
+      padding: 14px;
+      font-size: 1.1rem;
+      background: #e94560;
+      color: #fff;
+    }
+    #joinBtn:disabled { opacity: 0.45; }
+    .public-note {
+      margin-top: 8px;
+      font-size: 0.75rem;
+      color: #99a;
+      text-align: center;
+    }
+
+    /* ---------- SCENE 1 : GAME ---------- */
+    #scene1 {
+      position: fixed; inset: 0;
+      display: flex; flex-direction: column;
+      background: #0b0b1a;
+    }
+    #gameCanvas {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #0b0b1a;
+    }
+    .overlay {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+      text-align: center;
+      padding: 24px;
+      background: rgba(0,0,0,0.6);
+      font-size: 1.3rem;
+      font-weight: 600;
+      z-index: 20;
+    }
+    .overlay.hidden { display: none; }
+
+    /* On‑screen touch controls */
+    .controls {
+      position: absolute;
+      bottom: 12px; left: 0; right: 0;
+      display: flex; justify-content: space-between;
+      padding: 0 12px;
+      pointer-events: none;
+      z-index: 30;
+    }
+    .dpad, .actions {
+      display: flex; gap: 10px;
+      pointer-events: auto;
+    }
+    .ctrl-btn {
+      width: 64px; height: 64px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      font-size: 1.6rem;
+      display: flex; align-items: center; justify-content: center;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      backdrop-filter: blur(4px);
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .ctrl-btn:active { background: rgba(255,255,255,0.3); }
+    .ctrl-btn.small { width: 52px; height: 52px; font-size: 1.2rem; }
+
+    /* Aim overlay */
+    #aimOverlay {
+      position: absolute;
+      top: 60px; right: 12px;
+      width: 260px; height: 140px;
+      border: 2px solid #e94560;
+      border-radius: 8px;
+      background: #000;
+      z-index: 25;
+      display: none;
+      overflow: hidden;
+    }
+    #aimOverlay.visible { display: block; }
+    #aimCanvas { width: 100%; height: 100%; display: block; }
+
+    /* Chat box */
+    .chat-box {
+      position: absolute;
+      bottom: 90px; right: 12px;
+      width: 300px; max-width: 85vw;
+      background: rgba(10,10,20,0.92);
+      border: 1px solid #334;
+      border-radius: 10px;
+      display: flex; flex-direction: column;
+      z-index: 40;
+      overflow: hidden;
+    }
+    .chat-header {
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: #16213e;
+      border-bottom: 1px solid #334;
+      color: #e94560;
+    }
+    .chat-messages {
+      flex: 1;
+      max-height: 160px;
+      overflow-y: auto;
+      padding: 6px 10px;
+      display: flex; flex-direction: column;
+      gap: 4px;
+      font-size: 0.8rem;
+      scroll-behavior: smooth;
+    }
+    .chat-msg { color: #ccd; word-break: break-word; }
+    .chat-msg .name { color: #e94560; font-weight: 700; }
+    .chat-input-row {
+      display: flex;
+      border-top: 1px solid #334;
+    }
+    .chat-input-row input {
+      flex: 1;
+      padding: 8px 10px;
+      background: #0f3460;
+      border: none;
+      color: #fff;
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .chat-input-row button {
+      padding: 8px 14px;
+      background: #e94560;
+      color: #fff;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+
+<!-- =====================================================================
+     SCENE 0 — LOBBY
+     ===================================================================== -->
+<div id="scene0">
+  <div class="lobby-header">
+    <h1>Stone Push Simulation</h1>
+  </div>
+
+  <div class="lobby-form">
+    <div>
+      <label for="playerName">Name *</label>
+      <input id="playerName" type="text" placeholder="Your name" maxlength="24" autocomplete="off">
+    </div>
+    <div>
+      <label for="yearsExp">Years of experience *</label>
+      <input id="yearsExp" type="number" placeholder="e.g. 3" min="0" step="1">
+    </div>
+    <div>
+      <label for="emailOpt">Email (optional — alerted for next simulations)</label>
+      <input id="emailOpt" type="email" placeholder="you@example.com" autocomplete="off">
+    </div>
+  </div>
+
+  <div style="padding: 0 16px 4px; background:#0f3460; font-size:0.85rem; color:#aab;">
+    Choose your best skill / profession * (alphabetical)
+  </div>
+  <div class="career-grid" id="careerGrid"></div>
+
+  <div class="lobby-footer">
+    <button id="joinBtn" disabled>Agree &amp; Join</button>
+    <div class="public-note">Name, Career, experience years, are publicly visible.</div>
+  </div>
+</div>
+
+<!-- =====================================================================
+     SCENE 1 — LIVE SIMULATION
+     ===================================================================== -->
+<div id="scene1" style="display:none;">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Phase overlay -->
+  <div id="phaseOverlay" class="overlay hidden"></div>
+
+  <!-- Aim overlay (haters) -->
+  <div id="aimOverlay">
+    <canvas id="aimCanvas" width="260" height="140"></canvas>
+  </div>
+
+  <!-- Touch controls -->
+  <div class="controls">
+    <div class="dpad">
+      <button class="ctrl-btn" id="btnLeft" aria-label="Left">←</button>
+      <button class="ctrl-btn" id="btnRight" aria-label="Right">→</button>
+    </div>
+    <div class="actions">
+      <button class="ctrl-btn small" id="btnUp" aria-label="Up">↑</button>
+      <button class="ctrl-btn small" id="btnDown" aria-label="Down">↓</button>
+    </div>
+  </div>
+
+  <!-- Chat box -->
+  <div class="chat-box">
+    <div class="chat-header">Chat box</div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="chat-input-row">
+      <input id="chatInput" type="text" placeholder="Type a message…" maxlength="200">
+      <button id="chatSend">Enter</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+/* =====================================================================
+   TRYSTERO — MIT License
+   https://github.com/dmotz/trystero
+   Copyright (c) 2020 Dan Motzenbecker
+   ===================================================================== */
+import { joinRoom } from 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
+
+/* =====================================================================
+   CONSTANTS
+   ===================================================================== */
+const MIN_PLAYERS = 3;              // ← change this field to adjust minimum
+const SYNC_INTERVAL = 1500;          // ms — “fully refreshes every 1.5 s”
+const SPEAR_SPAWN_INTERVAL = 10000;  // ms
+const SPEAR_TRAVEL_TIME = 2000;      // ms
+const VIEWPORT_METERS = 50;          // how many metres the aim‑miniature shows
+const PIXELS_PER_METER = 8;          // main‑view scale
+const SLOPE_RAD = 2 * Math.PI / 180; // 2° uphill
+
+/* =====================================================================
+   200 CAREERS (alphabetical) with representative emoji icons
+   ===================================================================== */
+const CAREERS = [
+  { name: 'Accountant', emoji: '🧾' }, { name: 'Actor', emoji: '🎭' },
+  { name: 'Actuary', emoji: '📊' }, { name: 'Acupuncturist', emoji: '🪡' },
+  { name: 'Air Traffic Controller', emoji: '🛫' }, { name: 'Aircraft Mechanic', emoji: '✈️' },
+  { name: 'Ambulance Driver', emoji: '🚑' }, { name: 'Anesthesiologist', emoji: '💉' },
+  { name: 'Animal Trainer', emoji: '🐕' }, { name: 'Anthropologist', emoji: '🦴' },
+  { name: 'Archaeologist', emoji: '🏺' }, { name: 'Architect', emoji: '📐' },
+  { name: 'Archivist', emoji: '📂' }, { name: 'Art Director', emoji: '🎨' },
+  { name: 'Astronaut', emoji: '🚀' }, { name: 'Astronomer', emoji: '🔭' },
+  { name: 'Athletic Trainer', emoji: '🏋️' }, { name: 'Attorney', emoji: '⚖️' },
+  { name: 'Audiologist', emoji: '👂' }, { name: 'Baker', emoji: '🥖' },
+  { name: 'Bank Teller', emoji: '🏦' }, { name: 'Barber', emoji: '💈' },
+  { name: 'Bartender', emoji: '🍸' }, { name: 'Biochemist', emoji: '🧪' },
+  { name: 'Biologist', emoji: '🔬' }, { name: 'Blacksmith', emoji: '🔨' },
+  { name: 'Bookkeeper', emoji: '📒' }, { name: 'Bricklayer', emoji: '🧱' },
+  { name: 'Broadcaster', emoji: '🎙️' }, { name: 'Bus Driver', emoji: '🚌' },
+  { name: 'Butcher', emoji: '🥩' }, { name: 'Cabinetmaker', emoji: '🪚' },
+  { name: 'Cameraman', emoji: '📷' }, { name: 'Cardiologist', emoji: '❤️' },
+  { name: 'Carpenter', emoji: '🔨' }, { name: 'Cartographer', emoji: '🗺️' },
+  { name: 'Chef', emoji: '👨‍🍳' }, { name: 'Chemist', emoji: '⚗️' },
+  { name: 'Chiropractor', emoji: '🦴' }, { name: 'Choreographer', emoji: '💃' },
+  { name: 'Civil Engineer', emoji: '🏗️' }, { name: 'Cleaner', emoji: '🧹' },
+  { name: 'Coach', emoji: '📋' }, { name: 'Comedian', emoji: '😂' },
+  { name: 'Computer Programmer', emoji: '💻' }, { name: 'Conductor', emoji: '🎼' },
+  { name: 'Construction Worker', emoji: '👷' }, { name: 'Copywriter', emoji: '✍️' },
+  { name: 'Counselor', emoji: '💬' }, { name: 'Courier', emoji: '📦' },
+  { name: 'Curator', emoji: '🏛️' }, { name: 'Dancer', emoji: '🩰' },
+  { name: 'Data Scientist', emoji: '📈' }, { name: 'Dentist', emoji: '🦷' },
+  { name: 'Detective', emoji: '🕵️' }, { name: 'Dietitian', emoji: '🥗' },
+  { name: 'Diplomat', emoji: '🤝' }, { name: 'Diver', emoji: '🤿' },
+  { name: 'Doctor', emoji: '🩺' }, { name: 'Dog Walker', emoji: '🐕' },
+  { name: 'Draftsman', emoji: '📏' }, { name: 'Driver', emoji: '🚗' },
+  { name: 'Ecologist', emoji: '🌿' }, { name: 'Economist', emoji: '📉' },
+  { name: 'Editor', emoji: '📝' }, { name: 'Electrician', emoji: '⚡' },
+  { name: 'Engineer', emoji: '⚙️' }, { name: 'Entrepreneur', emoji: '💡' },
+  { name: 'Environmental Scientist', emoji: '🌍' }, { name: 'Epidemiologist', emoji: '🦠' },
+  { name: 'Event Planner', emoji: '🎉' }, { name: 'Farmer', emoji: '🚜' },
+  { name: 'Fashion Designer', emoji: '👗' }, { name: 'Film Director', emoji: '🎬' },
+  { name: 'Financial Advisor', emoji: '💰' }, { name: 'Firefighter', emoji: '🚒' },
+  { name: 'Fisherman', emoji: '🎣' }, { name: 'Fitness Instructor', emoji: '🏋️' },
+  { name: 'Flight Attendant', emoji: '✈️' }, { name: 'Florist', emoji: '💐' },
+  { name: 'Forensic Scientist', emoji: '🔍' }, { name: 'Forester', emoji: '🌲' },
+  { name: 'Game Designer', emoji: '🎮' }, { name: 'Gardener', emoji: '🌱' },
+  { name: 'Geologist', emoji: '🪨' }, { name: 'Glazier', emoji: '🪟' },
+  { name: 'Graphic Designer', emoji: '🎨' }, { name: 'Hairdresser', emoji: '💇' },
+  { name: 'Historian', emoji: '📜' }, { name: 'Homemaker', emoji: '🏠' },
+  { name: 'Hotel Manager', emoji: '🏨' }, { name: 'Hydrologist', emoji: '💧' },
+  { name: 'Illustrator', emoji: '🖌️' }, { name: 'Industrial Designer', emoji: '🛠️' },
+  { name: 'Instructor', emoji: '📖' }, { name: 'Interior Designer', emoji: '🛋️' },
+  { name: 'Interpreter', emoji: '🗣️' }, { name: 'Inventor', emoji: '💡' },
+  { name: 'Investigator', emoji: '🔎' }, { name: 'IT Support', emoji: '🖥️' },
+  { name: 'Janitor', emoji: '🧽' }, { name: 'Jeweler', emoji: '💎' },
+  { name: 'Journalist', emoji: '📰' }, { name: 'Judge', emoji: '⚖️' },
+  { name: 'Kennel Attendant', emoji: '🐕' }, { name: 'Laboratory Technician', emoji: '🧪' },
+  { name: 'Landscape Architect', emoji: '🌳' }, { name: 'Lawyer', emoji: '⚖️' },
+  { name: 'Lecturer', emoji: '🎓' }, { name: 'Librarian', emoji: '📚' },
+  { name: 'Lifeguard', emoji: '🏊' }, { name: 'Linguist', emoji: '🗣️' },
+  { name: 'Locksmith', emoji: '🔑' }, { name: 'Logistician', emoji: '📦' },
+  { name: 'Machinist', emoji: '⚙️' }, { name: 'Magician', emoji: '🎩' },
+  { name: 'Makeup Artist', emoji: '💄' }, { name: 'Manager', emoji: '📊' },
+  { name: 'Marine Biologist', emoji: '🐬' }, { name: 'Marketer', emoji: '📢' },
+  { name: 'Mason', emoji: '🧱' }, { name: 'Mathematician', emoji: '➗' },
+  { name: 'Mechanic', emoji: '🔧' }, { name: 'Mediator', emoji: '🤝' },
+  { name: 'Meteorologist', emoji: '🌦️' }, { name: 'Midwife', emoji: '👶' },
+  { name: 'Miner', emoji: '⛏️' }, { name: 'Model', emoji: '📸' },
+  { name: 'Musician', emoji: '🎸' }, { name: 'Nanny', emoji: '🍼' },
+  { name: 'Naval Officer', emoji: '⚓' }, { name: 'Negotiator', emoji: '🤝' },
+  { name: 'Neurosurgeon', emoji: '🧠' }, { name: 'Nurse', emoji: '💉' },
+  { name: 'Nutritionist', emoji: '🥗' }, { name: 'Occupational Therapist', emoji: '🦽' },
+  { name: 'Oceanographer', emoji: '🌊' }, { name: 'Office Clerk', emoji: '🗂️' },
+  { name: 'Optician', emoji: '👓' }, { name: 'Optometrist', emoji: '👁️' },
+  { name: 'Ornithologist', emoji: '🐦' }, { name: 'Painter', emoji: '🎨' },
+  { name: 'Paramedic', emoji: '🚑' }, { name: 'Park Ranger', emoji: '🌲' },
+  { name: 'Pathologist', emoji: '🔬' }, { name: 'Pediatrician', emoji: '🧒' },
+  { name: 'Personal Trainer', emoji: '🏋️' }, { name: 'Pharmacist', emoji: '💊' },
+  { name: 'Philosopher', emoji: '📖' }, { name: 'Photographer', emoji: '📷' },
+  { name: 'Physicist', emoji: '⚛️' }, { name: 'Physiotherapist', emoji: '🦵' },
+  { name: 'Pilot', emoji: '✈️' }, { name: 'Plumber', emoji: '🔧' },
+  { name: 'Podiatrist', emoji: '🦶' }, { name: 'Police Officer', emoji: '👮' },
+  { name: 'Politician', emoji: '🏛️' }, { name: 'Postman', emoji: '📬' },
+  { name: 'Priest', emoji: '⛪' }, { name: 'Principal', emoji: '🏫' },
+  { name: 'Producer', emoji: '🎬' }, { name: 'Professor', emoji: '🎓' },
+  { name: 'Programmer', emoji: '💻' }, { name: 'Project Manager', emoji: '📋' },
+  { name: 'Psychiatrist', emoji: '🧠' }, { name: 'Psychologist', emoji: '🧠' },
+  { name: 'Publisher', emoji: '📚' }, { name: 'Quantity Surveyor', emoji: '📐' },
+  { name: 'Radiologist', emoji: '🩻' }, { name: 'Receptionist', emoji: '☎️' },
+  { name: 'Recruiter', emoji: '🤝' }, { name: 'Referee', emoji: '⚽' },
+  { name: 'Reporter', emoji: '📰' }, { name: 'Researcher', emoji: '🔬' },
+  { name: 'Restaurant Manager', emoji: '🍽️' }, { name: 'Roofer', emoji: '🏠' },
+  { name: 'Sailor', emoji: '⛵' }, { name: 'Salesperson', emoji: '💼' },
+  { name: 'Scientist', emoji: '🔬' }, { name: 'Screenwriter', emoji: '🎬' },
+  { name: 'Sculptor', emoji: '🗿' }, { name: 'Security Guard', emoji: '💂' },
+  { name: 'Seismologist', emoji: '🌋' }, { name: 'Shop Assistant', emoji: '🛍️' },
+  { name: 'Singer', emoji: '🎤' }, { name: 'Social Worker', emoji: '🤲' },
+  { name: 'Sociologist', emoji: '📊' }, { name: 'Software Engineer', emoji: '💻' },
+  { name: 'Soldier', emoji: '🎖️' }, { name: 'Sommelier', emoji: '🍷' },
+  { name: 'Statistician', emoji: '📈' }, { name: 'Stockbroker', emoji: '📈' },
+  { name: 'Stone Mason', emoji: '🧱' }, { name: 'Surgeon', emoji: '🔪' },
+  { name: 'Surveyor', emoji: '📐' }, { name: 'Tailor', emoji: '🧵' },
+  { name: 'Taxi Driver', emoji: '🚕' }, { name: 'Teacher', emoji: '🏫' },
+  { name: 'Technician', emoji: '🔧' }, { name: 'Therapist', emoji: '🛋️' },
+  { name: 'Toolmaker', emoji: '🔨' }, { name: 'Tour Guide', emoji: '🗺️' },
+  { name: 'Trader', emoji: '📊' }, { name: 'Translator', emoji: '🗣️' },
+  { name: 'Transport Planner', emoji: '🚦' }, { name: 'Truck Driver', emoji: '🚚' },
+  { name: 'Tutor', emoji: '📖' }, { name: 'Undertaker', emoji: '⚰️' },
+  { name: 'Urban Planner', emoji: '🏙️' }, { name: 'Urologist', emoji: '🩺' },
+  { name: 'Veterinarian', emoji: '🐾' }, { name: 'Video Editor', emoji: '🎞️' },
+  { name: 'Violinist', emoji: '🎻' }, { name: 'Waiter', emoji: '🍽️' },
+  { name: 'Watchmaker', emoji: '⌚' }, { name: 'Web Developer', emoji: '🌐' },
+  { name: 'Welder', emoji: '🔥' }, { name: 'Wildlife Biologist', emoji: '🦌' },
+  { name: 'Window Cleaner', emoji: '🪟' }, { name: 'Writer', emoji: '✍️' },
+  { name: 'X‑ray Technician', emoji: '🩻' }, { name: 'Yoga Instructor', emoji: '🧘' },
+  { name: 'Zookeeper', emoji: '🦁' }
+];
+
+/* =====================================================================
+   SCENE 0 — LOBBY LOGIC
+   ===================================================================== */
+const scene0 = document.getElementById('scene0');
+const scene1 = document.getElementById('scene1');
+const careerGrid = document.getElementById('careerGrid');
+const joinBtn = document.getElementById('joinBtn');
+const nameInput = document.getElementById('playerName');
+const yearsInput = document.getElementById('yearsExp');
+const emailInput = document.getElementById('emailOpt');
+
+let selectedCareer = null;
+
+// Render career buttons
+CAREERS.sort((a, b) => a.name.localeCompare(b.name));
+for (const c of CAREERS) {
+  const btn = document.createElement('button');
+  btn.className = 'career-btn';
+  btn.innerHTML = `<span class="emoji">${c.emoji}</span><span>${c.name}</span>`;
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.career-btn.selected').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedCareer = c.name;
+    validateLobby();
+  });
+  careerGrid.appendChild(btn);
+}
+
+function validateLobby() {
+  const nameOk = nameInput.value.trim().length > 0;
+  const yearsOk = yearsInput.value !== '' && Number(yearsInput.value) >= 0;
+  const careerOk = selectedCareer !== null;
+  joinBtn.disabled = !(nameOk && yearsOk && careerOk);
+}
+nameInput.addEventListener('input', validateLobby);
+yearsInput.addEventListener('input', validateLobby);
+
+joinBtn.addEventListener('click', () => {
+  const name = nameInput.value.trim();
+  const years = Number(yearsInput.value);
+  const email = emailInput.value.trim();
+  if (!name || !selectedCareer || !(years >= 0)) return;
+
+  // Store details for Scene 1
+  window.__playerDetails = { name, career: selectedCareer, experience: years, email };
+
+  // Hide lobby, show game
+  scene0.style.display = 'none';
+  scene1.style.display = 'flex';
+
+  // Initialise Scene 1 (WebRTC + game)
+  initScene1();
+});
+
+/* =====================================================================
+   SCENE 1 — WEBRTC + GAME LOGIC
+   ===================================================================== */
+function initScene1() {
+  const details = window.__playerDetails;
+
+  // ---------- Trystero room ----------
+  const room = joinRoom({ appId: 'stone-push-sim-v1' }, 'main-room');
+
+  // ---------- Local state ----------
+  const localState = {
+    name: details.name,
+    career: details.career,
+    experience: details.experience,
+    email: details.email,
+    role: 'stone',          // 'stone' | 'hater'
+    meters: 0,
+    handRaised: false,
+    spears: [],             // array of ranges (metres)
+    lastSpearSpawn: 0,
+    aiming: false,
+    aimX: 0.5,              // 0..1 relative to target’s viewport
+    targetId: null,
+    throwLandingMeters: null,
+    throwTime: null,
+    hit: false
+  };
+
+  // Trystero user state (each peer owns their own slot)
+  const playerState = room.makeUserState('player', localState);
+
+  // Trystero shared state (game phase, chat, etc.)
+  const gameState = room.makeState('game', {
+    phase: 'waiting',       // 'waiting' | 'countdown' | 'instructions' | 'playing'
+    countdown: 10,
+    instructions: 'Only 50% of players from first place have stones. These players decrease until one remains. Run to the right.',
+    chat: []                // [{ name, text, time }] — max 25
+  });
+
+  // ---------- Actions ----------
+  const sendThrow = room.makeAction('throw');
+  const sendChat  = room.makeAction('chat');
+
+  // ---------- DOM refs ----------
+  const canvas    = document.getElementById('gameCanvas');
+  const ctx       = canvas.getContext('2d');
+  const aimOverlay= document.getElementById('aimOverlay');
+  const aimCanvas = document.getElementById('aimCanvas');
+  const aimCtx    = aimCanvas.getContext('2d');
+  const phaseOverlay = document.getElementById('phaseOverlay');
+  const chatMessages = document.getElementById('chatMessages');
+  const chatInput = document.getElementById('chatInput');
+  const chatSend  = document.getElementById('chatSend');
+  const btnLeft   = document.getElementById('btnLeft');
+  const btnRight  = document.getElementById('btnRight');
+  const btnUp     = document.getElementById('btnUp');
+  const btnDown   = document.getElementById('btnDown');
+
+  // ---------- Resize canvas ----------
+  function resize() {
+    canvas.width  = canvas.clientWidth;
+    canvas.height = canvas.clientHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Input ----------
+  let leftPressed = false, rightPressed = false;
+
+  btnLeft.addEventListener('pointerdown', e => { e.preventDefault(); leftPressed = true; });
+  btnRight.addEventListener('pointerdown', e => { e.preventDefault(); rightPressed = true; });
+  btnLeft.addEventListener('pointerup',   () => { leftPressed = false; });
+  btnRight.addEventListener('pointerup',  () => { rightPressed = false; });
+  btnLeft.addEventListener('pointerleave',() => { leftPressed = false; });
+  btnRight.addEventListener('pointerleave',() => { rightPressed = false; });
+
+  // Keyboard arrows
+  window.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft')  leftPressed = true;
+    if (e.key === 'ArrowRight') rightPressed = true;
+    if (e.key === 'ArrowUp')    handleUp();
+    if (e.key === 'ArrowDown')  handleDown();
+  });
+  window.addEventListener('keyup', e => {
+    if (e.key === 'ArrowLeft')  leftPressed = false;
+    if (e.key === 'ArrowRight') rightPressed = false;
+  });
+
+  btnUp.addEventListener('click', handleUp);
+  btnDown.addEventListener('click', handleDown);
+
+  function handleUp() {
+    if (localState.role === 'stone') {
+      localState.handRaised = true;
+      syncLocal();
+    } else {
+      // hater: throw
+      if (localState.aiming) throwSpear();
+      else tryEnterAim();
+    }
+  }
+  function handleDown() {
+    if (localState.role === 'stone') {
+      localState.handRaised = false;
+      syncLocal();
+    } else {
+      // hater: combine spears
+      combineSpears();
+    }
+  }
+
+  // ---------- Local sync ----------
+  function syncLocal() {
+    playerState.set({ ...localState });
+  }
+
+  // Push state every 1.5 s (plus on important changes)
+  setInterval(() => syncLocal(), SYNC_INTERVAL);
+
+  // ---------- Host election ----------
+  function getHostId() {
+    const ids = Object.keys(playerState.getAll()).sort();
+    return ids[0] || null;
+  }
+  function isHost() {
+    return room.selfId === getHostId();
+  }
+
+  // ---------- Phase management ----------
+  let rolesAssigned = false;
+
+  setInterval(() => {
+    const gs = gameState.get();
+    const playerCount = Object.keys(playerState.getAll()).length;
+
+    if (gs.phase === 'waiting' && playerCount >= MIN_PLAYERS && isHost()) {
+      gameState.set(prev => ({ ...prev, phase: 'countdown', countdown: 10 }));
+    }
+
+    if (gs.phase === 'countdown' && isHost()) {
+      const next = gs.countdown - 1;
+      if (next <= 0) {
+        gameState.set(prev => ({ ...prev, phase: 'instructions' }));
+        setTimeout(() => gameState.set(prev => ({ ...prev, phase: 'playing' })), 5000);
+      } else {
+        gameState.set(prev => ({ ...prev, countdown: next }));
+      }
+    }
+
+    if (gs.phase === 'playing' && !rolesAssigned) {
+      assignRoles();
+    }
+  }, 1000);
+
+  function assignRoles() {
+    rolesAssigned = true;
+    const all = playerState.getAll();
+    const ids = Object.keys(all).sort();
+    const stoneCount = Math.ceil(ids.length / 2);
+    const stoneIds = ids.slice(0, stoneCount);
+    const me = room.selfId;
+
+    if (stoneIds.includes(me)) {
+      localState.role = 'stone';
+      localState.spears = [];
+    } else {
+      localState.role = 'hater';
+      localState.spears = [15]; // start with one spear
+    }
+    localState.meters = 0;
+    localState.handRaised = false;
+    localState.aiming = false;
+    localState.targetId = null;
+    localState.throwLandingMeters = null;
+    localState.throwTime = null;
+    localState.hit = false;
+
+    syncLocal();
+    updateButtons();
+  }
+
+  // ---------- Spear spawning (haters) ----------
+  setInterval(() => {
+    if (localState.role !== 'hater') return;
+    const now = Date.now();
+    if (now - localState.lastSpearSpawn < SPEAR_SPAWN_INTERVAL) return;
+    localState.lastSpearSpawn = now;
+    localState.spears.push(15 + Math.random() * 5); // 15–20 m
+    syncLocal();
+  }, 1000);
+
+  // ---------- Combine spears ----------
+  function combineSpears() {
+    if (localState.role !== 'hater' || localState.spears.length < 2) return;
+    localState.spears.sort((a, b) => b - a);
+    const a = localState.spears.shift();
+    const b = localState.spears.shift();
+    localState.spears.push(Math.max(a, b) * 2);
+    syncLocal();
+  }
+
+  // ---------- Aiming ----------
+  function findLastPlaceStoneRunner() {
+    const all = playerState.getAll();
+    let best = null;
+    let bestMeters = Infinity;
+    for (const [id, p] of Object.entries(all)) {
+      if (p && p.role === 'stone' && p.meters < bestMeters) {
+        bestMeters = p.meters;
+        best = id;
+      }
+    }
+    return best;
+  }
+
+  function canReachTarget() {
+    if (localState.role !== 'hater' || localState.spears.length === 0) return false;
+    const targetId = findLastPlaceStoneRunner();
+    if (!targetId) return false;
+    const target = playerState.getAll()[targetId];
+    if (!target) return false;
+    const maxRange = Math.max(...localState.spears);
+    const dist = target.meters - localState.meters;
+    return dist > 0 && maxRange >= dist;
+  }
+
+  function tryEnterAim() {
+    if (!canReachTarget()) return;
+    localState.aiming = true;
+    localState.targetId = findLastPlaceStoneRunner();
+    localState.aimX = 0.5;
+    aimOverlay.classList.add('visible');
+    syncLocal();
+  }
+
+  // Move aim with left/right while aiming
+  setInterval(() => {
+    if (!localState.aiming) return;
+    const speed = 0.02;
+    if (leftPressed)  localState.aimX = Math.max(0, localState.aimX - speed);
+    if (rightPressed) localState.aimX = Math.min(1, localState.aimX + speed);
+  }, 50);
+
+  // ---------- Throw spear ----------
+  function throwSpear() {
+    if (!localState.aiming) return;
+    const targetId = localState.targetId;
+    if (!targetId) return;
+    const target = playerState.getAll()[targetId];
+    if (!target) return;
+    const maxRange = Math.max(...localState.spears);
+    if (maxRange < (target.meters - localState.meters)) return;
+
+    const offset = (localState.aimX - 0.5) * VIEWPORT_METERS;
+    const landingMeters = target.meters + offset;
+
+    // Remove the highest‑range spear (must be thrown)
+    const idx = localState.spears.indexOf(maxRange);
+    if (idx !== -1) localState.spears.splice(idx, 1);
+
+    sendThrow({ targetId, landingMeters, range: maxRange });
+
+    localState.aiming = false;
+    localState.targetId = null;
+    aimOverlay.classList.remove('visible');
+    syncLocal();
+  }
+
+  // ---------- Receive throw ----------
+  sendThrow.onMessage = ({ targetId, landingMeters }) => {
+    if (targetId !== room.selfId) return;
+    if (localState.role !== 'stone') return;
+
+    localState.throwLandingMeters = landingMeters;
+    localState.throwTime = Date.now();
+    syncLocal();
+
+    setTimeout(() => {
+      if (localState.role !== 'stone') return;
+      if (Math.abs(localState.meters - landingMeters) < 2) {
+        // Hit → become hater
+        localState.role = 'hater';
+        localState.spears = [15]; // start with a basic spear
+        localState.handRaised = false;
+        localState.hit = true;
+        syncLocal();
+        updateButtons();
+      }
+      localState.throwLandingMeters = null;
+      localState.throwTime = null;
+      syncLocal();
+    }, SPEAR_TRAVEL_TIME);
+  };
+
+  // ---------- Chat ----------
+  function sendChatMsg(text) {
+    if (!text.trim()) return;
+    sendChat({ name: localState.name, text: text.trim() });
+  }
+  chatSend.addEventListener('click', () => {
+    sendChatMsg(chatInput.value);
+    chatInput.value = '';
+  });
+  chatInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      sendChatMsg(chatInput.value);
+      chatInput.value = '';
+    }
+  });
+
+  sendChat.onMessage = ({ name, text }) => {
+    gameState.set(prev => {
+      const chat = [...prev.chat, { name, text, time: Date.now() }];
+      return { ...prev, chat: chat.slice(-25) };
+    });
+  };
+
+  // ---------- UI updates ----------
+  function updateButtons() {
+    if (localState.role === 'stone') {
+      btnUp.textContent   = '↑';
+      btnDown.textContent = '↓';
+    } else {
+      btnUp.textContent   = 'Throw';
+      btnDown.textContent = 'Combine';
+    }
+  }
+  updateButtons();
+
+  // Phase overlay
+  function updatePhaseOverlay() {
+    const gs = gameState.get();
+    const count = Object.keys(playerState.getAll()).length;
+
+    if (gs.phase === 'waiting') {
+      phaseOverlay.textContent = `Waiting for ${MIN_PLAYERS} players minimum to join simulation (${count}/${MIN_PLAYERS})`;
+      phaseOverlay.classList.remove('hidden');
+    } else if (gs.phase === 'countdown') {
+      phaseOverlay.textContent = `${count} Players ready, starting in ${gs.countdown}`;
+      phaseOverlay.classList.remove('hidden');
+    } else if (gs.phase === 'instructions') {
+      phaseOverlay.textContent = gs.instructions;
+      phaseOverlay.classList.remove('hidden');
+    } else if (gs.phase === 'playing') {
+      phaseOverlay.classList.add('hidden');
+    }
+  }
+  gameState.onChange(updatePhaseOverlay);
+  playerState.onChange(updatePhaseOverlay);
+  updatePhaseOverlay();
+
+  // Chat render
+  function renderChat() {
+    const gs = gameState.get();
+    chatMessages.innerHTML = '';
+    for (const msg of gs.chat) {
+      const div = document.createElement('div');
+      div.className = 'chat-msg';
+      div.innerHTML = `<span class="name">${escapeHtml(msg.name)}:</span> ${escapeHtml(msg.text)}`;
+      chatMessages.appendChild(div);
+    }
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+  gameState.onChange(renderChat);
+  renderChat();
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+    }[c]));
+  }
+
+  // ---------- Rendering ----------
+  function drawStickFigure(c, x, y, player, isSelf, playerId) {
+    const t = Date.now() / 200;
+    const swing = Math.sin(t) * 0.3;
+
+    c.save();
+    c.translate(x, y);
+
+    // Colour
+    c.strokeStyle = player.role === 'stone' ? '#111' : '#00ff88';
+    c.fillStyle   = player.role === 'stone' ? '#111' : '#00ff88';
+    c.lineWidth = 3;
+
+    // Head
+    c.beginPath();
+    c.arc(0, -30, 8, 0, Math.PI * 2);
+    c.fill();
+
+    // Body
+    c.beginPath();
+    c.moveTo(0, -22);
+    c.lineTo(0, -6);
+
+    // Arms
+    const armAngle = player.handRaised ? -Math.PI / 2 : swing;
+    c.moveTo(0, -18);
+    c.lineTo(Math.cos(armAngle) * 12, -18 + Math.sin(armAngle) * 12);
+    c.moveTo(0, -18);
+    c.lineTo(-Math.cos(armAngle) * 12, -18 + Math.sin(armAngle) * 12);
+
+    // Legs
+    c.moveTo(0, -6);
+    c.lineTo(Math.sin(swing) * 12, 6);
+    c.moveTo(0, -6);
+    c.lineTo(-Math.sin(swing) * 12, 6);
+
+    c.stroke();
+
+    // Stone (if stone runner)
+    if (player.role === 'stone') {
+      c.beginPath();
+      c.arc(14, 0, 7, 0, Math.PI * 2);
+      c.fillStyle = '#888';
+      c.fill();
+    }
+
+    // Spears (if hater)
+    if (player.role === 'hater' && player.spears && player.spears.length) {
+      const maxRange = Math.max(...player.spears);
+      c.beginPath();
+      c.moveTo(12, -10);
+      c.lineTo(12 + maxRange * 0.5, -10 - maxRange * 0.3);
+      c.strokeStyle = '#e94560';
+      c.lineWidth = 2;
+      c.stroke();
+      c.fillStyle = '#e94560';
+      c.font = '10px sans-serif';
+      c.fillText(`${maxRange.toFixed(0)}m`, 12 + maxRange * 0.5 + 2, -10 - maxRange * 0.3);
+    }
+
+    // Meters above head
+    c.fillStyle = isSelf ? '#ffdd57' : '#ffffff';
+    c.font = 'bold 12px sans-serif';
+    c.textAlign = 'center';
+    c.fillText(`${player.meters.toFixed(1)}m`, 0, -48);
+
+    // Career / Hater label
+    c.font = '10px sans-serif';
+    c.fillStyle = '#aaa';
+    if (player.role === 'hater') {
+      c.save();
+      c.strokeStyle = '#e94560';
+      c.beginPath();
+      c.moveTo(-30, -58);
+      c.lineTo(30, -58);
+      c.stroke();
+      c.fillStyle = '#e94560';
+      c.fillText('Hater', 0, -70);
+      c.restore();
+    } else {
+      c.fillText(player.career || '', 0, -60);
+    }
+
+    c.restore();
+  }
+
+  function renderMain() {
+    if (!canvas.width) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const all = playerState.getAll();
+    const local = localState;
+    const centerX = canvas.width / 2;
+    const groundY = canvas.height * 0.75;
+    const slope = Math.tan(SLOPE_RAD);
+
+    // Ground line (2° uphill)
+    ctx.beginPath();
+    ctx.moveTo(0, groundY + canvas.width * slope / 2);
+    ctx.lineTo(canvas.width, groundY - canvas.width * slope / 2);
+    ctx.strokeStyle = '#555';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Draw players
+    for (const [id, p] of Object.entries(all)) {
+      if (!p) continue;
+      const offset = p.meters - local.meters;
+      const x = centerX + offset * PIXELS_PER_METER;
+      if (x < -80 || x > canvas.width + 80) continue;
+      const y = groundY - (x - centerX) * slope;
+      drawStickFigure(ctx, x, y, p, id === room.selfId, id);
+    }
+
+    // Blinking target on ground (if targeted)
+    if (local.throwLandingMeters !== null && local.throwTime !== null) {
+      const elapsed = Date.now() - local.throwTime;
+      if (elapsed < SPEAR_TRAVEL_TIME) {
+        const blink = Math.sin(elapsed / 100) > 0;
+        if (blink) {
+          const targetX = centerX + (local.throwLandingMeters - local.meters) * PIXELS_PER_METER;
+          const targetY = groundY - (targetX - centerX) * slope;
+          ctx.beginPath();
+          ctx.arc(targetX, targetY, 12, 0, Math.PI * 2);
+          ctx.strokeStyle = '#ff0000';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+      }
+    }
+
+    // If local is hater and aiming, render aim overlay
+    if (local.aiming && local.targetId) {
+      aimOverlay.classList.add('visible');
+      renderAimMiniature();
+    } else {
+      aimOverlay.classList.remove('visible');
+    }
+
+    requestAnimationFrame(renderMain);
+  }
+
+  function renderAimMiniature() {
+    const targetId = localState.targetId;
+    if (!targetId) return;
+    const target = playerState.getAll()[targetId];
+    if (!target) return;
+
+    const w = aimCanvas.width;
+    const h = aimCanvas.height;
+    aimCtx.clearRect(0, 0, w, h);
+    aimCtx.fillStyle = '#0b0b1a';
+    aimCtx.fillRect(0, 0, w, h);
+
+    const centerX = w / 2;
+    const groundY = h * 0.7;
+    const scale = 0.25; // miniature scale
+
+    // Draw ground
+    aimCtx.beginPath();
+    aimCtx.moveTo(0, groundY + w * Math.tan(SLOPE_RAD) / 2);
+    aimCtx.lineTo(w, groundY - w * Math.tan(SLOPE_RAD) / 2);
+    aimCtx.strokeStyle = '#555';
+    aimCtx.lineWidth = 1;
+    aimCtx.stroke();
+
+    const all = playerState.getAll();
+    for (const [id, p] of Object.entries(all)) {
+      if (!p) continue;
+      const offset = p.meters - target.meters;
+      const x = centerX + offset * PIXELS_PER_METER * scale;
+      if (x < -20 || x > w + 20) continue;
+      const y = groundY - (x - centerX) * Math.tan(SLOPE_RAD);
+      // Simplified drawing for miniature
+      aimCtx.fillStyle = p.role === 'stone' ? '#111' : '#00ff88';
+      aimCtx.beginPath();
+      aimCtx.arc(x, y - 6, 4, 0, Math.PI * 2);
+      aimCtx.fill();
+      aimCtx.fillStyle = '#ffdd57';
+      aimCtx.font = '8px sans-serif';
+      aimCtx.fillText(`${p.meters.toFixed(0)}m`, x, y - 14);
+    }
+
+    // Red aim crosshair
+    const aimScreenX = localState.aimX * w;
+    aimCtx.beginPath();
+    aimCtx.moveTo(aimScreenX, 0);
+    aimCtx.lineTo(aimScreenX, h);
+    aimCtx.strokeStyle = '#ff0000';
+    aimCtx.lineWidth = 2;
+    aimCtx.stroke();
+    aimCtx.beginPath();
+    aimCtx.arc(aimScreenX, h / 2, 6, 0, Math.PI * 2);
+    aimCtx.strokeStyle = '#ff0000';
+    aimCtx.lineWidth = 2;
+    aimCtx.stroke();
+  }
+
+  // ---------- Main game loop ----------
+  let lastTime = performance.now();
+  function gameLoop(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.1);
+    lastTime = now;
+
+    if (gameState.get().phase === 'playing') {
+      const speed = 4; // m/s
+      if (localState.role === 'stone') {
+        if (leftPressed)  localState.meters = Math.max(0, localState.meters - speed * dt);
+        if (rightPressed) localState.meters += speed * dt;
+      } else {
+        // haters move normally when not aiming
+        if (!localState.aiming) {
+          if (leftPressed)  localState.meters = Math.max(0, localState.meters - speed * dt);
+          if (rightPressed) localState.meters += speed * dt;
+        }
+      }
+      // Auto‑update aim target every frame (cheap)
+      if (localState.role === 'hater' && localState.aiming) {
+        if (!canReachTarget()) {
+          localState.aiming = false;
+          localState.targetId = null;
+          aimOverlay.classList.remove('visible');
+        }
+      }
+    }
+
+    renderMain();
+  }
+  requestAnimationFrame(gameLoop);
+}
+</script>
+</body>
+</html>
