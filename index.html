@@ -131,10 +131,10 @@
     z-index: 70;
     display: none;
     overflow: hidden;
-    transition: width 0.2s, height 0.2s;
+    transition: width 0.2s;
   }
   #aimOverlay.visible { display: block; }
-  #aimOverlay.wide { width: 420px; height: 150px; }
+  #aimOverlay.wide { width: 420px; }
   #aimCanvas { width: 100%; height: 100%; display: block; }
 
   #speedBanner {
@@ -191,886 +191,820 @@
   </div>
 </div>
 
-<script>
-(function() {
-  'use strict';
+<script type="module">
+/* =====================================================================
+   TRYSTERO — MIT License
+   https://github.com/dmotz/trystero
+   Copyright (c) 2020 Dan Motzenbecker
+   ===================================================================== */
+import { joinRoom } from 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
 
-  /* =====================================================================
-     CONSTANTS
-     ===================================================================== */
-  var SYNC_INTERVAL = 500;
-  var SPEAR_SPAWN_INTERVAL = 10000;
-  var PIXELS_PER_METER = 6;
-  var BASE_SPEED = 4;
-  var AIM_RANGE_FRAC = 0.20;   // base 20% each side
-  var MIN_SPEAR_LAND = 1500;
-  var MAX_SPEAR_LAND = 2500;
-  var VIEWPORT_METERS = 60;
+/* =====================================================================
+   CONSTANTS
+   ===================================================================== */
+const SYNC_INTERVAL = 500;
+const SPEAR_SPAWN_INTERVAL = 10000;
+const PIXELS_PER_METER = 6;
+const BASE_SPEED = 4;
+const AIM_RANGE_FRAC = 0.20;
+const MIN_SPEAR_LAND = 1500;
+const MAX_SPEAR_LAND = 2500;
+const VIEWPORT_METERS = 60;
 
-  /* =====================================================================
-     RANDOM NAME
-     ===================================================================== */
-  var COLORS = ['Red','Blue','Green','Gold','Silver','Black','White','Purple','Orange','Pink','Cyan','Magenta','Teal','Lime','Coral','Amber','Violet','Indigo','Scarlet','Azure'];
-  var ANIMALS = ['Fox','Wolf','Bear','Hawk','Eagle','Tiger','Lion','Owl','Raven','Shark','Panda','Koala','Otter','Badger','Falcon','Lynx','Cobra','Jaguar','Rhino','Bison'];
-  var myName = COLORS[Math.floor(Math.random()*COLORS.length)] + ANIMALS[Math.floor(Math.random()*ANIMALS.length)];
+/* =====================================================================
+   RANDOM NAME
+   ===================================================================== */
+const COLORS = ['Red','Blue','Green','Gold','Silver','Black','White','Purple','Orange','Pink','Cyan','Magenta','Teal','Lime','Coral','Amber','Violet','Indigo','Scarlet','Azure'];
+const ANIMALS = ['Fox','Wolf','Bear','Hawk','Eagle','Tiger','Lion','Owl','Raven','Shark','Panda','Koala','Otter','Badger','Falcon','Lynx','Cobra','Jaguar','Rhino','Bison'];
+const myName = COLORS[Math.floor(Math.random()*COLORS.length)] + ANIMALS[Math.floor(Math.random()*ANIMALS.length)];
 
-  /* =====================================================================
-     LOCAL STATE
-     ===================================================================== */
-  var local = {
-    name: myName,
-    role: Math.random() < 0.8 ? 'stone' : 'hater',
-    meters: 0,
-    hasStone: true,
-    carrying: true,
-    handRaised: false,
-    spears: [],
-    lastSpearSpawn: Date.now(),
-    aiming: false,
-    aimX: 0.5,
-    targetId: null,
-    throwLanding: null,
-    throwStart: null,
-    throwDuration: 0,
-    hit: false,
-    carryCount: 1,
-    _startedRunning: false,
-    _multiCarry: false,
-    dirInput: 0,
-    _aimMoved: false,
-    _thrown: false
-  };
+/* =====================================================================
+   LOCAL STATE
+   ===================================================================== */
+const local = {
+  name: myName,
+  role: Math.random() < 0.8 ? 'stone' : 'hater',
+  meters: 0,
+  hasStone: true,
+  carrying: true,
+  handRaised: false,
+  spears: [],
+  lastSpearSpawn: Date.now(),
+  aiming: false,
+  aimX: 0.5,
+  targetId: null,
+  throwLanding: null,
+  throwStart: null,
+  throwDuration: 0,
+  hit: false,
+  carryCount: 1,
+  _startedRunning: false,
+  _multiCarry: false,
+  dirInput: 0,
+  _aimMoved: false,
+  _thrown: false
+};
 
-  if (local.role === 'hater') {
-    local.hasStone = false;
-    local.carrying = false;
-    local.spears = [12];
+if (local.role === 'hater') {
+  local.hasStone = false;
+  local.carrying = false;
+  local.spears = [12];
+}
+
+const peers = {};
+peers[myName] = local;
+
+/* =====================================================================
+   DOM
+   ===================================================================== */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const aimOverlay = document.getElementById('aimOverlay');
+const aimCanvas = document.getElementById('aimCanvas');
+const aimCtx = aimCanvas.getContext('2d');
+const statRunners = document.getElementById('statRunners');
+const statHaters = document.getElementById('statHaters');
+const btnLeft = document.getElementById('btnLeft');
+const btnRight = document.getElementById('btnRight');
+const btnUp = document.getElementById('btnUp');
+const btnDown = document.getElementById('btnDown');
+const restartBtn = document.getElementById('restartBtn');
+const speedBanner = document.getElementById('speedBanner');
+
+document.getElementById('closeInfo1').addEventListener('click', () => {
+  document.getElementById('infoBanner1').style.display = 'none';
+});
+document.getElementById('closeInfo2').addEventListener('click', () => {
+  document.getElementById('infoBanner2').style.display = 'none';
+});
+
+function resize() {
+  canvas.width = canvas.clientWidth || window.innerWidth;
+  canvas.height = canvas.clientHeight || window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* =====================================================================
+   SCROLL STATE
+   ===================================================================== */
+let worldOffset = 0;
+
+function computeCombinedDirection() {
+  const carriers = [];
+  for (const id in peers) {
+    if (!peers.hasOwnProperty(id)) continue;
+    const p = peers[id];
+    if (p && p.role === 'stone' && p.carrying) carriers.push(p);
   }
+  if (carriers.length === 0) return { dir: 0, carriers: 0, speed: 0 };
+  let sum = 0;
+  for (let i = 0; i < carriers.length; i++) sum += (carriers[i].dirInput || 0);
+  const dir = sum / carriers.length;
+  const mult = Math.pow(2, Math.max(0, carriers.length - 1));
+  return { dir, carriers: carriers.length, speed: dir * mult };
+}
 
-  var peers = {};
-  peers[myName] = local;
+/* =====================================================================
+   INPUT
+   ===================================================================== */
+let leftPressed = false, rightPressed = false;
 
-  /* =====================================================================
-     DOM
-     ===================================================================== */
-  var canvas = document.getElementById('gameCanvas');
-  var ctx = canvas.getContext('2d');
-  var aimOverlay = document.getElementById('aimOverlay');
-  var aimCanvas = document.getElementById('aimCanvas');
-  var aimCtx = aimCanvas.getContext('2d');
-  var statRunners = document.getElementById('statRunners');
-  var statHaters = document.getElementById('statHaters');
-  var btnLeft = document.getElementById('btnLeft');
-  var btnRight = document.getElementById('btnRight');
-  var btnUp = document.getElementById('btnUp');
-  var btnDown = document.getElementById('btnDown');
-  var restartBtn = document.getElementById('restartBtn');
-  var speedBanner = document.getElementById('speedBanner');
+btnLeft.addEventListener('pointerdown', (e) => { e.preventDefault(); leftPressed = true; });
+btnRight.addEventListener('pointerdown', (e) => { e.preventDefault(); rightPressed = true; });
+btnLeft.addEventListener('pointerup', () => { leftPressed = false; });
+btnRight.addEventListener('pointerup', () => { rightPressed = false; });
+btnLeft.addEventListener('pointerleave', () => { leftPressed = false; });
+btnRight.addEventListener('pointerleave', () => { rightPressed = false; });
 
-  document.getElementById('closeInfo1').addEventListener('click', function() {
-    document.getElementById('infoBanner1').style.display = 'none';
-  });
-  document.getElementById('closeInfo2').addEventListener('click', function() {
-    document.getElementById('infoBanner2').style.display = 'none';
-  });
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') leftPressed = true;
+  if (e.key === 'ArrowRight') rightPressed = true;
+  if (e.key === 'ArrowUp') handleUp();
+  if (e.key === 'ArrowDown') handleDown();
+});
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'ArrowLeft') leftPressed = false;
+  if (e.key === 'ArrowRight') rightPressed = false;
+});
 
-  function resize() {
-    canvas.width = canvas.clientWidth || window.innerWidth;
-    canvas.height = canvas.clientHeight || window.innerHeight;
-  }
-  window.addEventListener('resize', resize);
-  resize();
+btnUp.addEventListener('click', handleUp);
+btnDown.addEventListener('click', handleDown);
 
-  /* =====================================================================
-     SCROLL STATE
-     ===================================================================== */
-  var worldOffset = 0;
-
-  function computeCombinedDirection() {
-    var carriers = [];
-    for (var id in peers) {
-      if (!peers.hasOwnProperty(id)) continue;
-      var p = peers[id];
-      if (p && p.role === 'stone' && p.carrying) carriers.push(p);
-    }
-    if (carriers.length === 0) return { dir: 0, carriers: 0, speed: 0 };
-    var sum = 0;
-    for (var i = 0; i < carriers.length; i++) sum += (carriers[i].dirInput || 0);
-    var dir = sum / carriers.length;
-    var mult = Math.pow(2, Math.max(0, carriers.length - 1));
-    return { dir: dir, carriers: carriers.length, speed: dir * mult };
-  }
-
-  /* =====================================================================
-     INPUT
-     ===================================================================== */
-  var leftPressed = false, rightPressed = false;
-
-  btnLeft.addEventListener('pointerdown', function(e) { e.preventDefault(); leftPressed = true; });
-  btnRight.addEventListener('pointerdown', function(e) { e.preventDefault(); rightPressed = true; });
-  btnLeft.addEventListener('pointerup', function() { leftPressed = false; });
-  btnRight.addEventListener('pointerup', function() { rightPressed = false; });
-  btnLeft.addEventListener('pointerleave', function() { leftPressed = false; });
-  btnRight.addEventListener('pointerleave', function() { rightPressed = false; });
-
-  window.addEventListener('keydown', function(e) {
-    if (e.key === 'ArrowLeft') leftPressed = true;
-    if (e.key === 'ArrowRight') rightPressed = true;
-    if (e.key === 'ArrowUp') handleUp();
-    if (e.key === 'ArrowDown') handleDown();
-  });
-  window.addEventListener('keyup', function(e) {
-    if (e.key === 'ArrowLeft') leftPressed = false;
-    if (e.key === 'ArrowRight') rightPressed = false;
-  });
-
-  btnUp.addEventListener('click', handleUp);
-  btnDown.addEventListener('click', handleDown);
-
-  function handleUp() {
-    if (local.role === 'stone') {
-      if (!local.hasStone) return;
-      local.handRaised = !local.handRaised;
-      syncLocal();
-    } else {
-      if (local.aiming) {
-        if (local._aimMoved) throwSpear();
-      } else {
-        tryEnterAim();
-      }
-    }
-  }
-
-  function handleDown() {
-    if (local.role === 'stone') {
-      local.handRaised = false;
-      syncLocal();
-    } else {
-      combineSpears();
-    }
-  }
-
-  /* =====================================================================
-     SYNC placeholder
-     ===================================================================== */
-  var syncLocal = function() {};
-
-  /* =====================================================================
-     STATS / BUTTONS
-     ===================================================================== */
-  function updateStats() {
-    var runners = 0, haters = 0;
-    for (var id in peers) {
-      if (!peers.hasOwnProperty(id)) continue;
-      var p = peers[id];
-      if (!p) continue;
-      if (p.role === 'stone') runners++;
-      else haters++;
-    }
-    statRunners.textContent = runners;
-    statHaters.textContent = haters;
-    if (runners === 0 && haters > 0) restartBtn.classList.add('visible');
-    else restartBtn.classList.remove('visible');
-  }
-
-  function updateButtons() {
-    if (local.role === 'stone') {
-      btnUp.textContent = '↑';
-      btnDown.textContent = '↓';
-    } else {
-      btnUp.textContent = local.aiming ? (local._aimMoved ? 'Throw!' : 'Aim') : 'Throw';
-      btnDown.textContent = 'Combine';
-    }
-  }
-
-  function updateBlink() {
-    btnUp.classList.remove('blink');
-    btnRight.classList.remove('blink');
-    btnLeft.classList.remove('blink');
-
-    if (local.role === 'stone') {
-      if (!local.handRaised) {
-        btnUp.classList.add('blink');
-      } else if (!local._startedRunning) {
-        btnRight.classList.add('blink');
-      }
-    } else {
-      if (!local.aiming && canReachTarget()) {
-        btnUp.classList.add('blink'); // throw available
-      } else if (local.aiming) {
-        if (!local._aimMoved) {
-          btnLeft.classList.add('blink');
-          btnRight.classList.add('blink');
-        } else {
-          btnUp.classList.add('blink'); // ready to throw
-        }
-      } else if (local._thrown) {
-        btnRight.classList.add('blink');
-      }
-    }
-  }
-  setInterval(updateBlink, 300);
-
-  /* =====================================================================
-     AIMING / SPEARS
-     ===================================================================== */
-  function findLastStoneRunner() {
-    var best = null, bestM = Infinity;
-    for (var id in peers) {
-      if (!peers.hasOwnProperty(id)) continue;
-      var p = peers[id];
-      if (p && p.role === 'stone' && p.meters < bestM) { bestM = p.meters; best = id; }
-    }
-    return best;
-  }
-
-  function getCarrierCountFor(targetId) {
-    var t = peers[targetId];
-    if (!t) return 1;
-    return Math.max(1, t.carryCount || 1);
-  }
-
-  function getAimRangeFraction(targetId) {
-    // Each additional carrier doubles the range
-    var n = getCarrierCountFor(targetId);
-    var mult = Math.pow(2, Math.max(0, n - 1));
-    return AIM_RANGE_FRAC * mult; // 20%, 40%, 80%, 160%...
-  }
-
-  function canReachTarget() {
-    if (local.role !== 'hater' || local.spears.length === 0) return false;
-    var tid = findLastStoneRunner();
-    if (!tid) return false;
-    var t = peers[tid];
-    if (!t) return false;
-    var maxRange = Math.max.apply(null, local.spears);
-    var dist = t.meters - local.meters;
-    var extra = VIEWPORT_METERS * getAimRangeFraction(tid);
-    return dist > 0 && maxRange >= dist - extra;
-  }
-
-  function tryEnterAim() {
-    if (!canReachTarget()) return;
-    local.aiming = true;
-    local._aimMoved = false;
-    local._thrown = false;
-    local.targetId = findLastStoneRunner();
-    local.aimX = 0.5;
-    aimOverlay.classList.add('visible');
-    var frac = getAimRangeFraction(local.targetId);
-    if (frac > AIM_RANGE_FRAC * 1.5) aimOverlay.classList.add('wide');
-    else aimOverlay.classList.remove('wide');
-    updateButtons();
+function handleUp() {
+  if (local.role === 'stone') {
+    if (!local.hasStone) return;
+    local.handRaised = !local.handRaised;
     syncLocal();
+  } else {
+    if (local.aiming) {
+      if (local._aimMoved) throwSpear();
+    } else {
+      tryEnterAim();
+    }
+  }
+}
+
+function handleDown() {
+  if (local.role === 'stone') {
+    local.handRaised = false;
+    syncLocal();
+  } else {
+    combineSpears();
+  }
+}
+
+/* =====================================================================
+   STATS / BUTTONS
+   ===================================================================== */
+function updateStats() {
+  let runners = 0, haters = 0;
+  for (const id in peers) {
+    if (!peers.hasOwnProperty(id)) continue;
+    const p = peers[id];
+    if (!p) continue;
+    if (p.role === 'stone') runners++;
+    else haters++;
+  }
+  statRunners.textContent = runners;
+  statHaters.textContent = haters;
+  if (runners === 0 && haters > 0) restartBtn.classList.add('visible');
+  else restartBtn.classList.remove('visible');
+}
+
+function updateButtons() {
+  if (local.role === 'stone') {
+    btnUp.textContent = '↑';
+    btnDown.textContent = '↓';
+  } else {
+    btnUp.textContent = local.aiming ? (local._aimMoved ? 'Throw!' : 'Aim') : 'Throw';
+    btnDown.textContent = 'Combine';
+  }
+}
+
+function updateBlink() {
+  btnUp.classList.remove('blink');
+  btnRight.classList.remove('blink');
+  btnLeft.classList.remove('blink');
+
+  if (local.role === 'stone') {
+    if (!local.handRaised) {
+      btnUp.classList.add('blink');
+    } else if (!local._startedRunning) {
+      btnRight.classList.add('blink');
+    }
+  } else {
+    if (!local.aiming && canReachTarget()) {
+      btnUp.classList.add('blink');
+    } else if (local.aiming) {
+      if (!local._aimMoved) {
+        btnLeft.classList.add('blink');
+        btnRight.classList.add('blink');
+      } else {
+        btnUp.classList.add('blink');
+      }
+    } else if (local._thrown) {
+      btnRight.classList.add('blink');
+    }
+  }
+}
+setInterval(updateBlink, 300);
+
+/* =====================================================================
+   AIMING / SPEARS
+   ===================================================================== */
+function findLastStoneRunner() {
+  let best = null, bestM = Infinity;
+  for (const id in peers) {
+    if (!peers.hasOwnProperty(id)) continue;
+    const p = peers[id];
+    if (p && p.role === 'stone' && p.meters < bestM) { bestM = p.meters; best = id; }
+  }
+  return best;
+}
+
+function getCarrierCountFor(targetId) {
+  const t = peers[targetId];
+  if (!t) return 1;
+  return Math.max(1, t.carryCount || 1);
+}
+
+function getAimRangeFraction(targetId) {
+  const n = getCarrierCountFor(targetId);
+  const mult = Math.pow(2, Math.max(0, n - 1));
+  return AIM_RANGE_FRAC * mult;
+}
+
+function canReachTarget() {
+  if (local.role !== 'hater' || local.spears.length === 0) return false;
+  const tid = findLastStoneRunner();
+  if (!tid) return false;
+  const t = peers[tid];
+  if (!t) return false;
+  const maxRange = Math.max(...local.spears);
+  const dist = t.meters - local.meters;
+  const extra = VIEWPORT_METERS * getAimRangeFraction(tid);
+  return dist > 0 && maxRange >= dist - extra;
+}
+
+function tryEnterAim() {
+  if (!canReachTarget()) return;
+  local.aiming = true;
+  local._aimMoved = false;
+  local._thrown = false;
+  local.targetId = findLastStoneRunner();
+  local.aimX = 0.5;
+  aimOverlay.classList.add('visible');
+  const frac = getAimRangeFraction(local.targetId);
+  if (frac > AIM_RANGE_FRAC * 1.5) aimOverlay.classList.add('wide');
+  else aimOverlay.classList.remove('wide');
+  updateButtons();
+  syncLocal();
+}
+
+setInterval(() => {
+  if (!local.aiming) return;
+  const sp = 0.02;
+  if (leftPressed || rightPressed) local._aimMoved = true;
+  if (leftPressed) local.aimX = Math.max(0, local.aimX - sp);
+  if (rightPressed) local.aimX = Math.min(1, local.aimX + sp);
+  if (local._aimMoved) updateButtons();
+}, 50);
+
+function throwSpear() {
+  if (!local.aiming || !local._aimMoved) return;
+  const tid = local.targetId;
+  if (!tid || !peers[tid]) return;
+  const t = peers[tid];
+  const maxRange = Math.max(...local.spears);
+  const frac = getAimRangeFraction(tid);
+  const offsetFrac = (local.aimX - 0.5) * 2 * frac;
+  const landingMeters = t.meters + offsetFrac * VIEWPORT_METERS;
+  const idx = local.spears.indexOf(maxRange);
+  if (idx !== -1) local.spears.splice(idx, 1);
+
+  const dur = MIN_SPEAR_LAND + Math.random() * (MAX_SPEAR_LAND - MIN_SPEAR_LAND);
+
+  sendThrow({ targetId: tid, landingMeters, range: maxRange, duration: dur });
+  applyThrow(tid, landingMeters, dur, true);
+
+  local.aiming = false;
+  local.targetId = null;
+  local._thrown = true;
+  aimOverlay.classList.remove('visible');
+  aimOverlay.classList.remove('wide');
+  updateButtons();
+  syncLocal();
+}
+
+function applyThrow(targetId, landingMeters, duration, isSelf) {
+  if (targetId === myName && isSelf) {
+    local.throwLanding = landingMeters;
+    local.throwStart = Date.now();
+    local.throwDuration = duration;
+    syncLocal();
+    setTimeout(() => {
+      if (local.role !== 'stone') return;
+      if (Math.abs(local.meters - landingMeters) < 2) {
+        if (local.carrying || local.hasStone) {
+          local.hasStone = false;
+          local.carrying = false;
+          local.handRaised = false;
+        } else {
+          local.role = 'hater';
+          local.spears = [12];
+          local.hit = true;
+          updateButtons();
+        }
+        syncLocal();
+      }
+      local.throwLanding = null;
+      local.throwStart = null;
+      syncLocal();
+    }, duration);
+  }
+}
+
+function combineSpears() {
+  if (local.role !== 'hater' || local.spears.length < 2) return;
+  local.spears.sort((a, b) => b - a);
+  const a = local.spears.shift();
+  const b = local.spears.shift();
+  local.spears.push(Math.max(a, b) * 2);
+  syncLocal();
+}
+
+/* =====================================================================
+   RESET
+   ===================================================================== */
+restartBtn.addEventListener('click', () => {
+  applyReset();
+  sendReset({});
+});
+
+function applyReset() {
+  local.role = Math.random() < 0.8 ? 'stone' : 'hater';
+  local.meters = 0;
+  worldOffset = 0;
+  local.hasStone = local.role === 'stone';
+  local.carrying = local.role === 'stone';
+  local.handRaised = false;
+  local.spears = local.role === 'hater' ? [12] : [];
+  local.aiming = false;
+  local.targetId = null;
+  local.throwLanding = null;
+  local.throwStart = null;
+  local.hit = false;
+  local.carryCount = 1;
+  local._startedRunning = false;
+  local.lastSpearSpawn = Date.now();
+  local.dirInput = 0;
+  local._aimMoved = false;
+  local._thrown = false;
+  for (const id in peers) {
+    if (!peers.hasOwnProperty(id)) continue;
+    const p = peers[id];
+    if (p) p.meters = 0;
+  }
+  aimOverlay.classList.remove('wide');
+  syncLocal();
+  updateButtons();
+  updateStats();
+}
+
+/* =====================================================================
+   SPEAR SPAWN
+   ===================================================================== */
+setInterval(() => {
+  if (local.role !== 'hater') return;
+  const now = Date.now();
+  if (now - local.lastSpearSpawn < SPEAR_SPAWN_INTERVAL) return;
+  local.lastSpearSpawn = now;
+  local.spears.push(12 + Math.random() * 8);
+  syncLocal();
+}, 500);
+
+/* =====================================================================
+   GAME LOOP
+   ===================================================================== */
+let lastTime = performance.now();
+
+function gameLoop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.1);
+  lastTime = now;
+
+  if (leftPressed && !rightPressed) local.dirInput = -1;
+  else if (rightPressed && !leftPressed) local.dirInput = 1;
+  else local.dirInput = 0;
+
+  const combined = computeCombinedDirection();
+  local._multiCarry = combined.carriers > 1;
+  if (local._multiCarry) speedBanner.classList.add('visible');
+  else speedBanner.classList.remove('visible');
+
+  if (combined.carriers > 0 && combined.speed !== 0) {
+    const scrollDelta = combined.speed * BASE_SPEED * dt;
+    worldOffset += scrollDelta;
+    if (worldOffset < 0) worldOffset = 0;
+    local.meters = worldOffset;
+    for (const pid in peers) {
+      if (!peers.hasOwnProperty(pid)) continue;
+      const pp = peers[pid];
+      if (!pp) continue;
+      if (pp.role === 'stone' || pp.carrying) {
+        if (pp !== local) pp.meters = worldOffset;
+      }
+    }
   }
 
-  setInterval(function() {
-    if (!local.aiming) return;
-    var sp = 0.02;
-    if (leftPressed || rightPressed) local._aimMoved = true;
-    if (leftPressed) local.aimX = Math.max(0, local.aimX - sp);
-    if (rightPressed) local.aimX = Math.min(1, local.aimX + sp);
-    if (local._aimMoved) updateButtons();
-  }, 50);
+  if (local.carrying && local.dirInput !== 0) local._startedRunning = true;
 
-  function throwSpear() {
-    if (!local.aiming || !local._aimMoved) return;
-    var tid = local.targetId;
-    if (!tid || !peers[tid]) return;
-    var t = peers[tid];
-    var maxRange = Math.max.apply(null, local.spears);
-    var frac = getAimRangeFraction(tid);
-    var offsetFrac = (local.aimX - 0.5) * 2 * frac;
-    var landingMeters = t.meters + offsetFrac * VIEWPORT_METERS;
-    var idx = local.spears.indexOf(maxRange);
-    if (idx !== -1) local.spears.splice(idx, 1);
-
-    var dur = MIN_SPEAR_LAND + Math.random() * (MAX_SPEAR_LAND - MIN_SPEAR_LAND);
-
-    if (sendThrow) {
-      sendThrow({ targetId: tid, landingMeters: landingMeters, range: maxRange, duration: dur });
-    }
-    applyThrow(tid, landingMeters, dur, true);
-
+  if (local.role === 'hater' && local.aiming && !canReachTarget()) {
     local.aiming = false;
     local.targetId = null;
-    local._thrown = true;
+    local._aimMoved = false;
     aimOverlay.classList.remove('visible');
     aimOverlay.classList.remove('wide');
     updateButtons();
-    syncLocal();
-  }
-
-  function applyThrow(targetId, landingMeters, duration, isSelf) {
-    if (targetId === myName && isSelf) {
-      local.throwLanding = landingMeters;
-      local.throwStart = Date.now();
-      local.throwDuration = duration;
-      syncLocal();
-      setTimeout(function() {
-        if (local.role !== 'stone') return;
-        if (Math.abs(local.meters - landingMeters) < 2) {
-          if (local.carrying || local.hasStone) {
-            local.hasStone = false;
-            local.carrying = false;
-            local.handRaised = false;
-          } else {
-            local.role = 'hater';
-            local.spears = [12];
-            local.hit = true;
-            updateButtons();
-          }
-          syncLocal();
-        }
-        local.throwLanding = null;
-        local.throwStart = null;
-        syncLocal();
-      }, duration);
-    }
-  }
-
-  function combineSpears() {
-    if (local.role !== 'hater' || local.spears.length < 2) return;
-    local.spears.sort(function(a, b) { return b - a; });
-    var a = local.spears.shift();
-    var b = local.spears.shift();
-    local.spears.push(Math.max(a, b) * 2);
-    syncLocal();
-  }
-
-  /* =====================================================================
-     RESET
-     ===================================================================== */
-  restartBtn.addEventListener('click', function() {
-    applyReset();
-    if (sendReset) sendReset({});
-  });
-
-  function applyReset() {
-    local.role = Math.random() < 0.8 ? 'stone' : 'hater';
-    local.meters = 0;
-    worldOffset = 0;
-    local.hasStone = local.role === 'stone';
-    local.carrying = local.role === 'stone';
-    local.handRaised = false;
-    local.spears = local.role === 'hater' ? [12] : [];
-    local.aiming = false;
-    local.targetId = null;
-    local.throwLanding = null;
-    local.throwStart = null;
-    local.hit = false;
-    local.carryCount = 1;
-    local._startedRunning = false;
-    local.lastSpearSpawn = Date.now();
-    local.dirInput = 0;
-    local._aimMoved = false;
-    local._thrown = false;
-    for (var id in peers) {
-      if (!peers.hasOwnProperty(id)) continue;
-      var p = peers[id];
-      if (p) p.meters = 0;
-    }
-    aimOverlay.classList.remove('wide');
-    syncLocal();
-    updateButtons();
-    updateStats();
-  }
-
-  /* =====================================================================
-     SPEAR SPAWN
-     ===================================================================== */
-  setInterval(function() {
-    if (local.role !== 'hater') return;
-    var now = Date.now();
-    if (now - local.lastSpearSpawn < SPEAR_SPAWN_INTERVAL) return;
-    local.lastSpearSpawn = now;
-    local.spears.push(12 + Math.random() * 8);
-    syncLocal();
-  }, 500);
-
-  /* =====================================================================
-     GAME LOOP
-     ===================================================================== */
-  var lastTime = performance.now();
-
-  function gameLoop(now) {
-    var dt = Math.min((now - lastTime) / 1000, 0.1);
-    lastTime = now;
-
-    if (leftPressed && !rightPressed) local.dirInput = -1;
-    else if (rightPressed && !leftPressed) local.dirInput = 1;
-    else local.dirInput = 0;
-
-    var combined = computeCombinedDirection();
-    local._multiCarry = combined.carriers > 1;
-    if (local._multiCarry) speedBanner.classList.add('visible');
-    else speedBanner.classList.remove('visible');
-
-    if (combined.carriers > 0 && combined.speed !== 0) {
-      var scrollDelta = combined.speed * BASE_SPEED * dt;
-      worldOffset += scrollDelta;
-      if (worldOffset < 0) worldOffset = 0;
-      local.meters = worldOffset;
-      for (var pid in peers) {
-        if (!peers.hasOwnProperty(pid)) continue;
-        var pp = peers[pid];
-        if (!pp) continue;
-        if (pp.role === 'stone' || pp.carrying) {
-          if (pp !== local) pp.meters = worldOffset;
-        }
-      }
-    }
-
-    if (local.carrying && local.dirInput !== 0) local._startedRunning = true;
-
-    if (local.role === 'hater' && local.aiming && !canReachTarget()) {
-      local.aiming = false;
-      local.targetId = null;
-      local._aimMoved = false;
-      aimOverlay.classList.remove('visible');
-      aimOverlay.classList.remove('wide');
-      updateButtons();
-    }
-
-    updateStats();
-    requestAnimationFrame(gameLoop);
-  }
-  requestAnimationFrame(gameLoop);
-
-  /* =====================================================================
-     RENDERING
-     ===================================================================== */
-  function drawScene() {
-    var w = canvas.width, h = canvas.height;
-    if (!w || !h) { requestAnimationFrame(drawScene); return; }
-
-    var groundY = h * 0.68;
-
-    var skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
-    skyGrad.addColorStop(0, '#1a2a4a');
-    skyGrad.addColorStop(1, '#4a5a7a');
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, w, groundY);
-
-    ctx.beginPath();
-    ctx.arc(w * 0.8, h * 0.2, 30, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffdd57';
-    ctx.fill();
-
-    ctx.fillStyle = '#2a3a2a';
-    ctx.beginPath();
-    ctx.moveTo(0, groundY);
-    for (var x = 0; x <= w; x += 40) {
-      var hillH = 30 + Math.sin((x + worldOffset * PIXELS_PER_METER * 0.3) / 80) * 20;
-      ctx.lineTo(x, groundY - hillH);
-    }
-    ctx.lineTo(w, groundY);
-    ctx.closePath();
-    ctx.fill();
-
-    var groundGrad = ctx.createLinearGradient(0, groundY, 0, h);
-    groundGrad.addColorStop(0, '#5a4a2a');
-    groundGrad.addColorStop(1, '#2a1a0a');
-    ctx.fillStyle = groundGrad;
-    ctx.fillRect(0, groundY, w, h - groundY);
-
-    ctx.fillStyle = '#3a5a2a';
-    ctx.fillRect(0, groundY - 4, w, 8);
-
-    var pebbleOffset = (worldOffset * PIXELS_PER_METER) % 60;
-    ctx.fillStyle = '#7a6a4a';
-    for (var i = -1; i < w / 60 + 1; i++) {
-      var px = i * 60 - pebbleOffset;
-      ctx.fillRect(px, groundY + 12, 30, 5);
-      ctx.fillRect(px + 15, groundY + 32, 20, 4);
-      ctx.fillRect(px + 5, groundY + 52, 25, 3);
-    }
-
-    var centerX = w / 2;
-
-    for (var id in peers) {
-      if (!peers.hasOwnProperty(id)) continue;
-      var p = peers[id];
-      if (!p) continue;
-      var px2 = centerX + (p.meters - local.meters) * PIXELS_PER_METER;
-      if (px2 < -120 || px2 > w + 120) continue;
-      drawPlayer(ctx, px2, groundY, p, id === myName);
-    }
-
-    if (local.throwLanding !== null && local.throwStart !== null) {
-      var elapsed = Date.now() - local.throwStart;
-      if (elapsed < local.throwDuration) {
-        if (Math.sin(elapsed / 120) > 0) {
-          var tx = centerX + (local.throwLanding - local.meters) * PIXELS_PER_METER;
-          ctx.beginPath();
-          ctx.arc(tx, groundY, 16, 0, Math.PI * 2);
-          ctx.strokeStyle = '#ff0000';
-          ctx.lineWidth = 4;
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(tx, groundY, 6, 0, Math.PI * 2);
-          ctx.fillStyle = '#ff0000';
-          ctx.fill();
-        }
-      }
-    }
-
-    if (local.aiming && local.targetId && peers[local.targetId]) {
-      aimOverlay.classList.add('visible');
-      renderAim();
-    } else {
-      aimOverlay.classList.remove('visible');
-    }
-
-    requestAnimationFrame(drawScene);
-  }
-
-  function drawPlayer(c, x, y, p, isSelf) {
-    var t = Date.now() / 200;
-    var swing = Math.sin(t) * 0.3;
-
-    c.save();
-    c.translate(x, y);
-
-    var bodyColor = p.role === 'stone' ? '#111' : '#00ff88';
-    c.strokeStyle = bodyColor;
-    c.fillStyle = bodyColor;
-    c.lineWidth = 3;
-
-    c.beginPath();
-    c.arc(0, -30, 8, 0, Math.PI * 2);
-    c.fill();
-
-    c.beginPath();
-    c.moveTo(0, -22); c.lineTo(0, -6);
-
-    if (p.role === 'stone' && p.carrying && p.handRaised) {
-      c.moveTo(0, -18); c.lineTo(-10, -50);
-      c.moveTo(0, -18); c.lineTo(10, -50);
-    } else if (p.role === 'stone' && p.carrying) {
-      c.moveTo(0, -18); c.lineTo(-12, -26);
-      c.moveTo(0, -18); c.lineTo(12, -26);
-    } else {
-      c.moveTo(0, -18); c.lineTo(Math.cos(swing) * 12, -18 + Math.sin(swing) * 12);
-      c.moveTo(0, -18); c.lineTo(-Math.cos(swing) * 12, -18 + Math.sin(swing) * 12);
-    }
-
-    c.moveTo(0, -6); c.lineTo(Math.sin(swing) * 12, 6);
-    c.moveTo(0, -6); c.lineTo(-Math.sin(swing) * 12, 6);
-    c.stroke();
-
-    if (p.role === 'stone' && p.carrying && p.handRaised) {
-      c.beginPath();
-      c.arc(0, -58, 10, 0, Math.PI * 2);
-      c.fillStyle = '#999';
-      c.fill();
-      c.strokeStyle = '#555';
-      c.lineWidth = 1;
-      c.stroke();
-    } else if (p.role === 'stone' && p.carrying) {
-      c.beginPath();
-      c.arc(0, -30, 9, 0, Math.PI * 2);
-      c.fillStyle = '#999';
-      c.fill();
-      c.strokeStyle = '#555';
-      c.lineWidth = 1;
-      c.stroke();
-    }
-
-    if (p.role === 'stone' && p.carrying && p.carryCount > 1) {
-      c.fillStyle = '#ffdd57';
-      c.font = 'bold 10px sans-serif';
-      c.textAlign = 'center';
-      c.fillText('Runners carrying This Stone: ' + p.carryCount, 0, -78);
-    }
-
-    if (p.role === 'hater' && p.spears && p.spears.length) {
-      var maxR = Math.max.apply(null, p.spears);
-      c.beginPath();
-      c.moveTo(12, -10);
-      c.lineTo(12 + maxR * 0.5, -10 - maxR * 0.3);
-      c.strokeStyle = '#e94560';
-      c.lineWidth = 2;
-      c.stroke();
-      c.fillStyle = '#e94560';
-      c.font = '10px sans-serif';
-      c.textAlign = 'left';
-      c.fillText(maxR.toFixed(0) + 'm', 12 + maxR * 0.5 + 2, -10 - maxR * 0.3);
-    }
-
-    c.fillStyle = isSelf ? '#ffdd57' : '#ffffff';
-    c.font = 'bold 12px sans-serif';
-    c.textAlign = 'center';
-    c.fillText(p.meters.toFixed(1) + 'm', 0, -94);
-
-    c.font = '11px sans-serif';
-    if (p.role === 'hater') {
-      c.strokeStyle = '#e94560';
-      c.fillStyle = '#e94560';
-      c.lineWidth = 1.5;
-      c.fillText(p.name || '', 0, -108);
-      var tw = c.measureText(p.name || '').width;
-      c.beginPath();
-      c.moveTo(-tw/2 - 2, -112);
-      c.lineTo(tw/2 + 2, -112);
-      c.stroke();
-      c.fillText('Hater', 0, -120);
-    } else {
-      c.fillStyle = '#ccc';
-      c.fillText(p.name || '', 0, -108);
-    }
-
-    c.restore();
-  }
-
-  function renderAim() {
-    var tid = local.targetId;
-    if (!tid || !peers[tid]) return;
-    var t = peers[tid];
-
-    var w = aimCanvas.width, h = aimCanvas.height;
-    aimCtx.clearRect(0, 0, w, h);
-    aimCtx.fillStyle = '#0b0b1a';
-    aimCtx.fillRect(0, 0, w, h);
-
-    var centerX = w / 2;
-    var groundY = h * 0.72;
-    var frac = getAimRangeFraction(tid);
-    var scale = 0.3;
-
-    aimCtx.fillStyle = '#2a1a0a';
-    aimCtx.fillRect(0, groundY, w, h - groundY);
-
-    var off = (Date.now() / 1000 * 40) % 40;
-    aimCtx.fillStyle = '#6a5a3a';
-    for (var i = -1; i < w / 40 + 1; i++) {
-      aimCtx.fillRect(i * 40 - off, groundY + 6, 20, 2);
-      aimCtx.fillRect(i * 40 - off + 10, groundY + 16, 15, 2);
-    }
-
-    for (var id in peers) {
-      if (!peers.hasOwnProperty(id)) continue;
-      var p = peers[id];
-      if (!p) continue;
-      var dx = p.meters - t.meters;
-      var x = centerX + dx * PIXELS_PER_METER * scale;
-      if (x < -20 || x > w + 20) continue;
-      aimCtx.fillStyle = p.role === 'stone' ? '#111' : '#00ff88';
-      aimCtx.beginPath();
-      aimCtx.arc(x, groundY - 6, 4, 0, Math.PI * 2);
-      aimCtx.fill();
-      aimCtx.fillStyle = '#ffdd57';
-      aimCtx.font = '8px sans-serif';
-      aimCtx.textAlign = 'center';
-      aimCtx.fillText(p.meters.toFixed(0) + 'm', x, groundY - 14);
-    }
-
-    var ax = local.aimX * w;
-    aimCtx.beginPath();
-    aimCtx.moveTo(ax, 0);
-    aimCtx.lineTo(ax, h);
-    aimCtx.strokeStyle = '#ff0000';
-    aimCtx.lineWidth = 2;
-    aimCtx.stroke();
-    aimCtx.beginPath();
-    aimCtx.arc(ax, h / 2, 6, 0, Math.PI * 2);
-    aimCtx.strokeStyle = '#ff0000';
-    aimCtx.stroke();
-  }
-
-  requestAnimationFrame(drawScene);
-
-  /* =====================================================================
-     TRYSTERO — proper peer merging so other players appear correctly
-     ===================================================================== */
-  var room = null;
-  var playerState = null;
-  var gameState = null;
-  var sendThrow = null;
-  var sendReset = null;
-
-  var script = document.createElement('script');
-  script.type = 'module';
-  script.textContent = [
-    'import { joinRoom } from "https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm";',
-    'try {',
-    '  const room = joinRoom({ appId: "stone-push-sim-scene1-v11" }, "main");',
-    '  window.__trysteroReady = { room };',
-    '} catch (e) {',
-    '  console.warn("Trystero unavailable:", e);',
-    '  window.__trysteroReady = null;',
-    '}'
-  ].join('\n');
-  document.head.appendChild(script);
-
-  var pollCount = 0;
-  var pollTimer = setInterval(function() {
-    pollCount++;
-    if (window.__trysteroReady && window.__trysteroReady.room) {
-      clearInterval(pollTimer);
-      setupRTC(window.__trysteroReady.room);
-    } else if (pollCount > 100) {
-      clearInterval(pollTimer);
-      console.warn("Trystero did not load — local-only mode.");
-    }
-  }, 200);
-
-  function setupRTC(room) {
-    try {
-      playerState = room.makeUserState('player', {
-        name: local.name,
-        role: local.role,
-        meters: local.meters,
-        hasStone: local.hasStone,
-        carrying: local.carrying,
-        handRaised: local.handRaised,
-        spears: local.spears,
-        aiming: local.aiming,
-        aimX: local.aimX,
-        targetId: local.targetId,
-        throwLanding: local.throwLanding,
-        throwStart: local.throwStart,
-        throwDuration: local.throwDuration,
-        hit: local.hit,
-        carryCount: local.carryCount,
-        dirInput: local.dirInput
-      });
-
-      gameState = room.makeState('game', {
-        runners: 0,
-        haters: 0,
-        resetToken: 0
-      });
-
-      sendThrow = room.makeAction('throw');
-      sendReset = room.makeAction('reset');
-
-      syncLocal = function() {
-        playerState.set({
-          name: local.name,
-          role: local.role,
-          meters: local.meters,
-          hasStone: local.hasStone,
-          carrying: local.carrying,
-          handRaised: local.handRaised,
-          spears: local.spears,
-          aiming: local.aiming,
-          aimX: local.aimX,
-          targetId: local.targetId,
-          throwLanding: local.throwLanding,
-          throwStart: local.throwStart,
-          throwDuration: local.throwDuration,
-          hit: local.hit,
-          carryCount: local.carryCount,
-          dirInput: local.dirInput
-        });
-      };
-      setInterval(syncLocal, SYNC_INTERVAL);
-
-      // CRITICAL FIX: use room.onPeerJoin / onPeerLeave for reliable peer tracking
-      // and merge every peer's user state on each change.
-      room.onPeerJoin(function(peerId) {
-        // Ask them for their state via a broadcast
-        syncLocal();
-      });
-
-      room.onPeerLeave(function(peerId) {
-        // Remove any peers whose id matches
-        for (var pid in peers) {
-          if (pid === local.name) continue;
-          if (peers[pid] && peers[pid]._peerId === peerId) {
-            delete peers[pid];
-          }
-        }
-        updateStats();
-      });
-
-      // Merge every user-state update into the peers map.
-      // Trystero's getAll returns an object keyed by peer id.
-      playerState.onChange(function(all) {
-        var seenSelf = false;
-        for (var id in all) {
-          if (!all.hasOwnProperty(id)) continue;
-          var s = all[id];
-          if (!s || !s.name) continue;
-          if (id === room.selfId) {
-            seenSelf = true;
-            // Merge authoritative remote values into local
-            local.meters = s.meters;
-            local.hasStone = s.hasStone;
-            local.carrying = s.carrying;
-            local.handRaised = s.handRaised;
-            local.spears = s.spears || [];
-            local.aiming = s.aiming;
-            local.aimX = s.aimX;
-            local.targetId = s.targetId;
-            local.throwLanding = s.throwLanding;
-            local.throwStart = s.throwStart;
-            local.throwDuration = s.throwDuration;
-            local.hit = s.hit;
-            local.carryCount = s.carryCount || 1;
-            if (s.role) local.role = s.role;
-            peers[local.name] = local;
-          } else {
-            // Store remote peer under their name, tag with peer id
-            var remote = {
-              name: s.name,
-              role: s.role,
-              meters: s.meters || 0,
-              hasStone: !!s.hasStone,
-              carrying: !!s.carrying,
-              handRaised: !!s.handRaised,
-              spears: s.spears || [],
-              aiming: !!s.aiming,
-              aimX: s.aimX,
-              targetId: s.targetId,
-              throwLanding: s.throwLanding,
-              throwStart: s.throwStart,
-              throwDuration: s.throwDuration,
-              hit: !!s.hit,
-              carryCount: s.carryCount || 1,
-              dirInput: s.dirInput || 0,
-              _peerId: id
-            };
-            peers[remote.name] = remote;
-          }
-        }
-        // Remove peers that no longer exist in state
-        for (var pid in peers) {
-          if (pid === local.name) continue;
-          var found = false;
-          for (var rid in all) {
-            if (all[rid] && all[rid].name === pid) { found = true; break; }
-          }
-          if (!found) delete peers[pid];
-        }
-        updateStats();
-      });
-
-      // Also sync on a timer as a fallback
-      setInterval(function() {
-        syncLocal();
-      }, SYNC_INTERVAL);
-
-      sendThrow.onMessage = function(data) {
-        applyThrow(data.targetId, data.landingMeters, data.duration, false);
-      };
-
-      sendReset.onMessage = function() { applyReset(); };
-
-      // Initial sync broadcast
-      setTimeout(syncLocal, 300);
-      setTimeout(syncLocal, 1000);
-      setTimeout(syncLocal, 2500);
-
-      updateStats();
-    } catch (e) {
-      console.warn("RTC setup failed:", e);
-    }
   }
 
   updateStats();
-})();
+  requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
+
+/* =====================================================================
+   RENDERING
+   ===================================================================== */
+function drawScene() {
+  const w = canvas.width, h = canvas.height;
+  if (!w || !h) { requestAnimationFrame(drawScene); return; }
+
+  const groundY = h * 0.68;
+
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+  skyGrad.addColorStop(0, '#1a2a4a');
+  skyGrad.addColorStop(1, '#4a5a7a');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, w, groundY);
+
+  ctx.beginPath();
+  ctx.arc(w * 0.8, h * 0.2, 30, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffdd57';
+  ctx.fill();
+
+  ctx.fillStyle = '#2a3a2a';
+  ctx.beginPath();
+  ctx.moveTo(0, groundY);
+  for (let x = 0; x <= w; x += 40) {
+    const hillH = 30 + Math.sin((x + worldOffset * PIXELS_PER_METER * 0.3) / 80) * 20;
+    ctx.lineTo(x, groundY - hillH);
+  }
+  ctx.lineTo(w, groundY);
+  ctx.closePath();
+  ctx.fill();
+
+  const groundGrad = ctx.createLinearGradient(0, groundY, 0, h);
+  groundGrad.addColorStop(0, '#5a4a2a');
+  groundGrad.addColorStop(1, '#2a1a0a');
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0, groundY, w, h - groundY);
+
+  ctx.fillStyle = '#3a5a2a';
+  ctx.fillRect(0, groundY - 4, w, 8);
+
+  const pebbleOffset = (worldOffset * PIXELS_PER_METER) % 60;
+  ctx.fillStyle = '#7a6a4a';
+  for (let i = -1; i < w / 60 + 1; i++) {
+    const px = i * 60 - pebbleOffset;
+    ctx.fillRect(px, groundY + 12, 30, 5);
+    ctx.fillRect(px + 15, groundY + 32, 20, 4);
+    ctx.fillRect(px + 5, groundY + 52, 25, 3);
+  }
+
+  const centerX = w / 2;
+
+  for (const id in peers) {
+    if (!peers.hasOwnProperty(id)) continue;
+    const p = peers[id];
+    if (!p) continue;
+    const px2 = centerX + (p.meters - local.meters) * PIXELS_PER_METER;
+    if (px2 < -120 || px2 > w + 120) continue;
+    drawPlayer(ctx, px2, groundY, p, id === myName);
+  }
+
+  if (local.throwLanding !== null && local.throwStart !== null) {
+    const elapsed = Date.now() - local.throwStart;
+    if (elapsed < local.throwDuration) {
+      if (Math.sin(elapsed / 120) > 0) {
+        const tx = centerX + (local.throwLanding - local.meters) * PIXELS_PER_METER;
+        ctx.beginPath();
+        ctx.arc(tx, groundY, 16, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ff0000';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(tx, groundY, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff0000';
+        ctx.fill();
+      }
+    }
+  }
+
+  if (local.aiming && local.targetId && peers[local.targetId]) {
+    aimOverlay.classList.add('visible');
+    renderAim();
+  } else {
+    aimOverlay.classList.remove('visible');
+  }
+
+  requestAnimationFrame(drawScene);
+}
+
+function drawPlayer(c, x, y, p, isSelf) {
+  const t = Date.now() / 200;
+  const swing = Math.sin(t) * 0.3;
+
+  c.save();
+  c.translate(x, y);
+
+  const bodyColor = p.role === 'stone' ? '#111' : '#00ff88';
+  c.strokeStyle = bodyColor;
+  c.fillStyle = bodyColor;
+  c.lineWidth = 3;
+
+  c.beginPath();
+  c.arc(0, -30, 8, 0, Math.PI * 2);
+  c.fill();
+
+  c.beginPath();
+  c.moveTo(0, -22); c.lineTo(0, -6);
+
+  if (p.role === 'stone' && p.carrying && p.handRaised) {
+    c.moveTo(0, -18); c.lineTo(-10, -50);
+    c.moveTo(0, -18); c.lineTo(10, -50);
+  } else if (p.role === 'stone' && p.carrying) {
+    c.moveTo(0, -18); c.lineTo(-12, -26);
+    c.moveTo(0, -18); c.lineTo(12, -26);
+  } else {
+    c.moveTo(0, -18); c.lineTo(Math.cos(swing) * 12, -18 + Math.sin(swing) * 12);
+    c.moveTo(0, -18); c.lineTo(-Math.cos(swing) * 12, -18 + Math.sin(swing) * 12);
+  }
+
+  c.moveTo(0, -6); c.lineTo(Math.sin(swing) * 12, 6);
+  c.moveTo(0, -6); c.lineTo(-Math.sin(swing) * 12, 6);
+  c.stroke();
+
+  if (p.role === 'stone' && p.carrying && p.handRaised) {
+    c.beginPath();
+    c.arc(0, -58, 10, 0, Math.PI * 2);
+    c.fillStyle = '#999';
+    c.fill();
+    c.strokeStyle = '#555';
+    c.lineWidth = 1;
+    c.stroke();
+  } else if (p.role === 'stone' && p.carrying) {
+    c.beginPath();
+    c.arc(0, -30, 9, 0, Math.PI * 2);
+    c.fillStyle = '#999';
+    c.fill();
+    c.strokeStyle = '#555';
+    c.lineWidth = 1;
+    c.stroke();
+  }
+
+  if (p.role === 'stone' && p.carrying && p.carryCount > 1) {
+    c.fillStyle = '#ffdd57';
+    c.font = 'bold 10px sans-serif';
+    c.textAlign = 'center';
+    c.fillText('Runners carrying This Stone: ' + p.carryCount, 0, -78);
+  }
+
+  if (p.role === 'hater' && p.spears && p.spears.length) {
+    const maxR = Math.max(...p.spears);
+    c.beginPath();
+    c.moveTo(12, -10);
+    c.lineTo(12 + maxR * 0.5, -10 - maxR * 0.3);
+    c.strokeStyle = '#e94560';
+    c.lineWidth = 2;
+    c.stroke();
+    c.fillStyle = '#e94560';
+    c.font = '10px sans-serif';
+    c.textAlign = 'left';
+    c.fillText(maxR.toFixed(0) + 'm', 12 + maxR * 0.5 + 2, -10 - maxR * 0.3);
+  }
+
+  c.fillStyle = isSelf ? '#ffdd57' : '#ffffff';
+  c.font = 'bold 12px sans-serif';
+  c.textAlign = 'center';
+  c.fillText(p.meters.toFixed(1) + 'm', 0, -94);
+
+  c.font = '11px sans-serif';
+  if (p.role === 'hater') {
+    c.strokeStyle = '#e94560';
+    c.fillStyle = '#e94560';
+    c.lineWidth = 1.5;
+    c.fillText(p.name || '', 0, -108);
+    const tw = c.measureText(p.name || '').width;
+    c.beginPath();
+    c.moveTo(-tw/2 - 2, -112);
+    c.lineTo(tw/2 + 2, -112);
+    c.stroke();
+    c.fillText('Hater', 0, -120);
+  } else {
+    c.fillStyle = '#ccc';
+    c.fillText(p.name || '', 0, -108);
+  }
+
+  c.restore();
+}
+
+function renderAim() {
+  const tid = local.targetId;
+  if (!tid || !peers[tid]) return;
+  const t = peers[tid];
+
+  const w = aimCanvas.width, h = aimCanvas.height;
+  aimCtx.clearRect(0, 0, w, h);
+  aimCtx.fillStyle = '#0b0b1a';
+  aimCtx.fillRect(0, 0, w, h);
+
+  const centerX = w / 2;
+  const groundY = h * 0.72;
+  const scale = 0.3;
+
+  aimCtx.fillStyle = '#2a1a0a';
+  aimCtx.fillRect(0, groundY, w, h - groundY);
+
+  const off = (Date.now() / 1000 * 40) % 40;
+  aimCtx.fillStyle = '#6a5a3a';
+  for (let i = -1; i < w / 40 + 1; i++) {
+    aimCtx.fillRect(i * 40 - off, groundY + 6, 20, 2);
+    aimCtx.fillRect(i * 40 - off + 10, groundY + 16, 15, 2);
+  }
+
+  for (const id in peers) {
+    if (!peers.hasOwnProperty(id)) continue;
+    const p = peers[id];
+    if (!p) continue;
+    const dx = p.meters - t.meters;
+    const x = centerX + dx * PIXELS_PER_METER * scale;
+    if (x < -20 || x > w + 20) continue;
+    aimCtx.fillStyle = p.role === 'stone' ? '#111' : '#00ff88';
+    aimCtx.beginPath();
+    aimCtx.arc(x, groundY - 6, 4, 0, Math.PI * 2);
+    aimCtx.fill();
+    aimCtx.fillStyle = '#ffdd57';
+    aimCtx.font = '8px sans-serif';
+    aimCtx.textAlign = 'center';
+    aimCtx.fillText(p.meters.toFixed(0) + 'm', x, groundY - 14);
+  }
+
+  const ax = local.aimX * w;
+  aimCtx.beginPath();
+  aimCtx.moveTo(ax, 0);
+  aimCtx.lineTo(ax, h);
+  aimCtx.strokeStyle = '#ff0000';
+  aimCtx.lineWidth = 2;
+  aimCtx.stroke();
+  aimCtx.beginPath();
+  aimCtx.arc(ax, h / 2, 6, 0, Math.PI * 2);
+  aimCtx.strokeStyle = '#ff0000';
+  aimCtx.stroke();
+}
+
+requestAnimationFrame(drawScene);
+
+/* =====================================================================
+   TRYSTERO MULTIPLAYER — fresh, simple, canonical setup
+   ===================================================================== */
+const room = joinRoom({ appId: 'stone-push-sim-scene1-final' }, 'main');
+
+const playerState = room.makeUserState('player', {
+  name: local.name,
+  role: local.role,
+  meters: local.meters,
+  hasStone: local.hasStone,
+  carrying: local.carrying,
+  handRaised: local.handRaised,
+  spears: local.spears,
+  aiming: local.aiming,
+  aimX: local.aimX,
+  targetId: local.targetId,
+  throwLanding: local.throwLanding,
+  throwStart: local.throwStart,
+  throwDuration: local.throwDuration,
+  hit: local.hit,
+  carryCount: local.carryCount,
+  dirInput: local.dirInput
+});
+
+const sendThrow = room.makeAction('throw');
+const sendReset = room.makeAction('reset');
+
+function syncLocal() {
+  playerState.set({
+    name: local.name,
+    role: local.role,
+    meters: local.meters,
+    hasStone: local.hasStone,
+    carrying: local.carrying,
+    handRaised: local.handRaised,
+    spears: local.spears,
+    aiming: local.aiming,
+    aimX: local.aimX,
+    targetId: local.targetId,
+    throwLanding: local.throwLanding,
+    throwStart: local.throwStart,
+    throwDuration: local.throwDuration,
+    hit: local.hit,
+    carryCount: local.carryCount,
+    dirInput: local.dirInput
+  });
+}
+
+setInterval(syncLocal, SYNC_INTERVAL);
+
+// Merge all peers' state into the peers map on every change.
+playerState.onChange((all) => {
+  for (const id in all) {
+    if (!all.hasOwnProperty(id)) continue;
+    const s = all[id];
+    if (!s || !s.name) continue;
+
+    if (id === room.selfId) {
+      // Merge authoritative remote state into local
+      local.meters = s.meters;
+      local.hasStone = s.hasStone;
+      local.carrying = s.carrying;
+      local.handRaised = s.handRaised;
+      local.spears = s.spears || [];
+      local.aiming = s.aiming;
+      local.aimX = s.aimX;
+      local.targetId = s.targetId;
+      local.throwLanding = s.throwLanding;
+      local.throwStart = s.throwStart;
+      local.throwDuration = s.throwDuration;
+      local.hit = s.hit;
+      local.carryCount = s.carryCount || 1;
+      if (s.role) local.role = s.role;
+      peers[local.name] = local;
+    } else {
+      peers[s.name] = {
+        name: s.name,
+        role: s.role,
+        meters: s.meters || 0,
+        hasStone: !!s.hasStone,
+        carrying: !!s.carrying,
+        handRaised: !!s.handRaised,
+        spears: s.spears || [],
+        aiming: !!s.aiming,
+        aimX: s.aimX,
+        targetId: s.targetId,
+        throwLanding: s.throwLanding,
+        throwStart: s.throwStart,
+        throwDuration: s.throwDuration,
+        hit: !!s.hit,
+        carryCount: s.carryCount || 1,
+        dirInput: s.dirInput || 0
+      };
+    }
+  }
+  // Remove peers whose name no longer appears in state
+  for (const pid in peers) {
+    if (pid === local.name) continue;
+    let found = false;
+    for (const rid in all) {
+      if (all[rid] && all[rid].name === pid) { found = true; break; }
+    }
+    if (!found) delete peers[pid];
+  }
+  updateStats();
+});
+
+room.onPeerJoin((peerId) => {
+  // Broadcast our state to the new peer
+  syncLocal();
+});
+
+room.onPeerLeave((peerId) => {
+  updateStats();
+});
+
+sendThrow.onMessage((data) => {
+  applyThrow(data.targetId, data.landingMeters, data.duration, false);
+});
+
+sendReset.onMessage(() => {
+  applyReset();
+});
+
+// Initial sync broadcasts
+setTimeout(syncLocal, 300);
+setTimeout(syncLocal, 1000);
+setTimeout(syncLocal, 2500);
+
+updateStats();
 </script>
 </body>
 </html>
