@@ -2,178 +2,668 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Trystero Sync Test</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Pushups Per Minute · Buzzer & Rest</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 20px auto; padding: 0 16px; }
-    #status { padding: 8px 12px; background: #f0f0f0; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
-    #peers { font-weight: bold; color: #0a7; }
-    .section { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
-    h2 { margin-top: 0; font-size: 16px; }
-    button { padding: 10px 20px; font-size: 16px; cursor: pointer; }
-    #counter { font-size: 28px; font-weight: bold; margin-left: 12px; color: #06c; }
-    #draggable {
-      width: 80px; height: 80px; background: #ff6b6b; border-radius: 12px;
-      position: absolute; cursor: grab; user-select: none;
-      display: flex; align-items: center; justify-content: center;
-      color: white; font-weight: bold; font-size: 14px;
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
-    #draggable:active { cursor: grabbing; }
-    #playground { position: relative; height: 300px; background: #fafafa; border-radius: 8px; overflow: hidden; }
-    .remote-box {
-      width: 80px; height: 80px; background: #4ecdc4; border-radius: 12px;
-      position: absolute; display: flex; align-items: center; justify-content: center;
-      color: white; font-weight: bold; font-size: 12px; pointer-events: none;
-      opacity: 0.7;
+
+    html, body {
+      background: #000000;
+      font-family: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    /* Wrapper fills 100% of viewport; pushes app to bottom when upright */
+    .app-scroll-wrapper {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-end;   /* align app to bottom */
+    }
+
+    /* No invisible borders – remove spacers entirely */
+    /* App container aligns to bottom, full width, 80% height (leaves 20% empty top) */
+    .app-container {
+      width: 100%;
+      height: 80vh;                /* sits at the bottom of upright screen */
+      padding: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* BOTTOM HALF – rotated 90° anticlockwise (readable when phone is 90° CW) */
+    .bottom-half {
+      transform: rotate(-90deg);
+      transform-origin: center center;
+      width: 80vh;                 /* fills upright phone height area */
+      height: 100vw;               /* fills upright phone width */
+      max-width: 100vw;
+      max-height: 100vh;
+      background: #0a0a0a;
+      border-radius: 0;            /* no rounded corners – clean edges */
+      padding: 20px 18px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.9), inset 0 1px 2px rgba(255, 255, 255, 0.08);
+      border: 1px solid #222222;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .rotated-content {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 100%;
+      height: 100%;
+      justify-content: space-between;
+    }
+
+    /* Slider + inputs row */
+    .control-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .slider-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      color: #ffffff;
+      font-weight: 500;
+      font-size: 0.85rem;
+      letter-spacing: 0.3px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 6px;
+      background: #1a1a1a;
+      border-radius: 20px;
+      -webkit-appearance: none;
+      appearance: none;
+      outline: none;
+      border: 1px solid #333;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      background: #ffffff;
+      border-radius: 50%;
+      box-shadow: 0 0 8px #ffffff80;
+      cursor: pointer;
+      border: 2px solid #888888;
+      transition: 0.1s;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 12px;
+      justify-content: space-between;
+    }
+
+    .input-group {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .input-group label {
+      color: #ffffff;
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.5px;
+    }
+
+    .input-group input {
+      background: #0f0f0f;
+      border: 1.5px solid #333333;
+      border-radius: 16px;
+      padding: 10px 12px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #ffffff;
+      text-align: center;
+      outline: none;
+      transition: 0.15s;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .input-group input:focus {
+      border-color: #ffffff;
+      box-shadow: 0 0 8px #ffffff40;
+    }
+
+    /* Start/Stop button – black & white only (no yellow) */
+    .start-btn {
+      background: #1a1a1a;
+      border: 2px solid #ffffff;
+      border-radius: 50px;
+      padding: 13px 0;
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #ffffff;
+      text-transform: uppercase;
+      box-shadow: 0 5px 10px #00000080;
+      transition: 0.1s;
+      cursor: pointer;
+      margin-top: 2px;
+    }
+
+    .start-btn:active {
+      background: #333333;
+      transform: scale(0.97);
+      box-shadow: 0 2px 5px #00000060;
+    }
+
+    /* Make sure STOP state also black & white (override any yellow) */
+    .start-btn.stop-active {
+      background: #1a1a1a;
+      border-color: #ffffff;
+      color: #ffffff;
+    }
+
+    /* Stats panel */
+    .stats-panel {
+      background: #0a0a0a;
+      border-radius: 24px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border: 1px solid #333333;
+      box-shadow: inset 0 2px 5px #00000060;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .stat-label {
+      font-size: 0.6rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #aaaaaa;
+      font-weight: 500;
+    }
+
+    .stat-value {
+      font-size: 1.7rem;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Tiny buttons – clickable, blank until pressed */
+    .tiny-btn-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .tiny-btn {
+      background: #111111;
+      border: 1px solid #333333;
+      border-radius: 20px;
+      color: #ffffff;
+      font-size: 0.6rem;
+      font-weight: 600;
+      padding: 8px 0;
+      flex: 1;
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      box-shadow: 0 2px 0 #000000;
+      transition: 0.05s linear;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.1;
+      min-height: 44px;
+      position: relative;
+      z-index: 10;                 /* ensure clickable above everything */
+      pointer-events: auto;        /* explicitly clickable */
+    }
+
+    .tiny-btn.active {
+      background: #222222;
+      border-color: #ffffff;
+      color: #ffffff;
+      box-shadow: 0 0 10px #ffffff40;
+    }
+
+    .tiny-btn .timer-badge {
+      font-size: 0.55rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin-top: 2px;
+      background: #1a1a1a;
+      padding: 1px 5px;
+      border-radius: 30px;
+      letter-spacing: 0.3px;
+      display: none;
+    }
+
+    .tiny-btn.active .timer-badge {
+      display: block;
+    }
+
+    .status-text {
+      font-size: 0.55rem;
+      font-weight: 600;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: none;
+    }
+
+    .tiny-btn.active .status-text {
+      display: block;
+    }
+
+    .spacer {
+      height: 2px;
     }
   </style>
 </head>
 <body>
+<div class="app-scroll-wrapper">
+  <!-- App container aligned to bottom, no invisible borders -->
+  <div class="app-container">
+    <!-- BOTTOM HALF – rotated 90° anticlockwise (readable when phone is 90° CW) -->
+    <div class="bottom-half">
+      <div class="rotated-content">
 
-<div id="status">
-  Connecting... <span id="peers">0</span> peer(s) in room
-</div>
+        <!-- Volume slider -->
+        <div class="slider-block">
+          <div class="slider-label">
+            <span>VOLUME</span>
+            <span id="volumePercent">70%</span>
+          </div>
+          <input type="range" id="volumeSlider" min="0" max="100" value="70" step="1">
+        </div>
 
-<div class="section">
-  <h2>Button Sync</h2>
-  <button id="likeBtn">👍 Like</button>
-  <span id="counter">0</span>
-</div>
+        <!-- Active & Rest inputs -->
+        <div class="input-row">
+          <div class="input-group">
+            <label>ACTIVE (sec)</label>
+            <input type="number" id="buzzSeconds" value="5" min="1" max="60" step="1">
+          </div>
+          <div class="input-group">
+            <label>REST (sec)</label>
+            <input type="number" id="restSeconds" value="25" min="1" max="60" step="1">
+          </div>
+        </div>
 
-<div class="section">
-  <h2>Draggable Sync (drag the red box)</h2>
-  <div id="playground">
-    <div id="draggable">Drag me</div>
+        <!-- Start/Stop button – black & white only -->
+        <button class="start-btn" id="startBtn">▶ START</button>
+
+        <!-- Stats: Pushups Per Minute + total Pushups -->
+        <div class="stats-panel">
+          <div class="stat-item">
+            <span class="stat-label">PUSHUPS / MIN</span>
+            <span class="stat-value" id="ppmDisplay">2</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">PUSHUPS</span>
+            <span class="stat-value" id="loopsDisplay">0</span>
+          </div>
+        </div>
+
+        <!-- Five tiny buttons – BLANK until pressed, fully clickable -->
+        <div class="tiny-btn-row">
+          <div class="tiny-btn" id="btn1" data-duration="1800">
+            <span class="status-text">BRB SNACKS</span>
+            <span class="timer-badge" id="timer1"></span>
+          </div>
+          <div class="tiny-btn" id="btn2" data-duration="1800">
+            <span class="status-text">BRB EATING</span>
+            <span class="timer-badge" id="timer2"></span>
+          </div>
+          <div class="tiny-btn" id="btn3" data-duration="1800">
+            <span class="status-text">BRB SHOWER</span>
+            <span class="timer-badge" id="timer3"></span>
+          </div>
+          <div class="tiny-btn" id="btn4" data-duration="600">
+            <span class="status-text">BRB BATHROOM</span>
+            <span class="timer-badge" id="timer4"></span>
+          </div>
+          <div class="tiny-btn" id="btn5" data-duration="120">
+            <span class="status-text">STREAM END</span>
+            <span class="timer-badge" id="timer5"></span>
+          </div>
+        </div>
+
+        <div class="spacer"></div>
+      </div>
+    </div>
   </div>
 </div>
 
-<script type="module">
-  import { joinRoom } from 'https://esm.run/trystero';
+<script>
+  (function(){
+    // ----- DOM elements -----
+    const volumeSlider = document.getElementById('volumeSlider');
+    const volumePercent = document.getElementById('volumePercent');
+    const buzzInput = document.getElementById('buzzSeconds');
+    const restInput = document.getElementById('restSeconds');
+    const startBtn = document.getElementById('startBtn');
+    const ppmDisplay = document.getElementById('ppmDisplay');
+    const loopsDisplay = document.getElementById('loopsDisplay');
 
-  // ========== 配置 ==========
-  const APP_ID = 'trystero-sync-test-' + location.hostname;
-  const ROOM_ID = 'test-room-1';
+    // tiny buttons and timers
+    const tinyBtns = [
+      { btn: document.getElementById('btn1'), timerSpan: document.getElementById('timer1') },
+      { btn: document.getElementById('btn2'), timerSpan: document.getElementById('timer2') },
+      { btn: document.getElementById('btn3'), timerSpan: document.getElementById('timer3') },
+      { btn: document.getElementById('btn4'), timerSpan: document.getElementById('timer4') },
+      { btn: document.getElementById('btn5'), timerSpan: document.getElementById('timer5') }
+    ];
 
-  // ========== 状态 ==========
-  let likeCount = 0;
-  let myPeerId = null;
-  const remoteCursors = new Map(); // peerId -> {x, y}
+    // ----- Audio context & oscillator (buzzer) -----
+    let audioCtx = null;
+    let oscillator = null;
+    let gainNode = null;
+    let isBuzzing = false;
 
-  // ========== 加入房间 ==========
-  const room = joinRoom({ appId: APP_ID }, ROOM_ID);
+    // ----- Timer / loop state -----
+    let loopActive = false;
+    let buzzTimeout = null;
+    let restTimeout = null;
+    let loopCount = 0;
+    let currentPhase = 'idle';
 
-  myPeerId = room.selfId;
-  console.log('My peer ID:', myPeerId);
+    let currentBuzzSec = 5;
+    let currentRestSec = 25;
 
-  // ========== 按钮同步 ==========
-  const [sendLike, getLike] = room.makeAction('like');
+    let activeTimers = [];
 
-  getLike((count, peerId) => {
-    // 收到别人的点赞计数，更新显示
-    likeCount = count;
-    document.getElementById('counter').textContent = likeCount;
-  });
+    // ----- Helper: update PPM display -----
+    function updatePPM() {
+      let buzz = parseInt(buzzInput.value, 10);
+      let rest = parseInt(restInput.value, 10);
+      if (isNaN(buzz) || buzz < 1) buzz = 1;
+      if (isNaN(rest) || rest < 1) rest = 1;
+      const totalCycle = buzz + rest;
+      const loopsPerMin = Math.floor(60 / totalCycle);
+      ppmDisplay.textContent = loopsPerMin;
+    }
 
-  document.getElementById('likeBtn').addEventListener('click', () => {
-    likeCount++;
-    document.getElementById('counter').textContent = likeCount;
-    sendLike(likeCount); // 广播给所有人
-  });
+    buzzInput.addEventListener('input', updatePPM);
+    restInput.addEventListener('input', updatePPM);
 
-  // ========== 拖拽同步 ==========
-  const [sendPos, getPos] = room.makeAction('pos');
-
-  getPos((pos, peerId) => {
-    // 收到别人的位置
-    remoteCursors.set(peerId, pos);
-    renderRemoteBoxes();
-  });
-
-  // 监听 peer 离开，清理其方块
-  room.onPeerLeave((peerId) => {
-    remoteCursors.delete(peerId);
-    renderRemoteBoxes();
-    updatePeerCount();
-  });
-
-  room.onPeerJoin((peerId) => {
-    updatePeerCount();
-    // 新 peer 加入时，把自己的当前位置发给他（通过广播，所有人都会收到，但无妨）
-    const rect = draggable.getBoundingClientRect();
-    const playgroundRect = playground.getBoundingClientRect();
-    sendPos({
-      x: rect.left - playgroundRect.left,
-      y: rect.top - playgroundRect.top
+    volumeSlider.addEventListener('input', function() {
+      const val = parseInt(volumeSlider.value, 10);
+      volumePercent.textContent = val + '%';
+      if (gainNode && audioCtx) {
+        gainNode.gain.setTargetAtTime(val / 100, audioCtx.currentTime, 0.02);
+      }
     });
-  });
 
-  function updatePeerCount() {
-    const peers = room.getPeers();
-    document.getElementById('peers').textContent = Object.keys(peers).length;
-  }
+    // ----- Audio setup / buzzer -----
+    function initAudio() {
+      if (audioCtx) return;
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        oscillator = audioCtx.createOscillator();
+        gainNode = audioCtx.createGain();
+        oscillator.type = 'sawtooth';
+        oscillator.frequency.value = 220;
+        gainNode.gain.value = 0;
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        oscillator.start();
+      } catch (e) {
+        console.warn('AudioContext not supported');
+      }
+    }
 
-  // ========== 本地拖拽实现 ==========
-  const draggable = document.getElementById('draggable');
-  const playground = document.getElementById('playground');
+    function startBuzzing() {
+      if (!audioCtx) {
+        initAudio();
+        if (!audioCtx) return;
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(()=>{});
+      }
+      if (!gainNode) return;
+      const vol = parseInt(volumeSlider.value, 10) / 100;
+      gainNode.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.02);
+      isBuzzing = true;
+    }
 
-  let isDragging = false;
-  let offsetX = 0, offsetY = 0;
+    function stopBuzzing() {
+      if (!gainNode || !audioCtx) return;
+      gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.02);
+      isBuzzing = false;
+    }
 
-  draggable.addEventListener('mousedown', (e) => {
-    isDragging = true;
-    const rect = draggable.getBoundingClientRect();
-    offsetX = e.clientX - rect.left;
-    offsetY = e.clientY - rect.top;
-  });
+    // ----- clear all active timeouts -----
+    function clearAllTimers() {
+      if (buzzTimeout) {
+        clearTimeout(buzzTimeout);
+        buzzTimeout = null;
+      }
+      if (restTimeout) {
+        clearTimeout(restTimeout);
+        restTimeout = null;
+      }
+      activeTimers.forEach(t => clearTimeout(t));
+      activeTimers = [];
+    }
 
-  window.addEventListener('mousemove', (e) => {
-    if (!isDragging) return;
-    const playgroundRect = playground.getBoundingClientRect();
-    let x = e.clientX - playgroundRect.left - offsetX;
-    let y = e.clientY - playgroundRect.top - offsetY;
+    // ----- stop the loop completely -----
+    function stopLoop() {
+      loopActive = false;
+      clearAllTimers();
+      stopBuzzing();
+      currentPhase = 'idle';
+      startBtn.textContent = '▶ START';
+      startBtn.classList.remove('stop-active');
+    }
 
-    // 限制在 playground 内
-    x = Math.max(0, Math.min(x, playgroundRect.width - 80));
-    y = Math.max(0, Math.min(y, playgroundRect.height - 80));
+    // ----- core loop function: buzz -> rest -> repeat -----
+    function startLoopCycle() {
+      if (!loopActive) return;
 
-    draggable.style.left = x + 'px';
-    draggable.style.top = y + 'px';
+      currentPhase = 'buzz';
+      startBuzzing();
 
-    // 广播位置
-    sendPos({ x, y });
-  });
+      buzzTimeout = setTimeout(() => {
+        if (!loopActive) return;
+        stopBuzzing();
 
-  window.addEventListener('mouseup', () => {
-    isDragging = false;
-  });
+        currentPhase = 'rest';
 
-  // 初始化位置
-  draggable.style.left = '50px';
-  draggable.style.top = '50px';
+        restTimeout = setTimeout(() => {
+          if (!loopActive) return;
 
-  // ========== 渲染远程方块 ==========
-  function renderRemoteBoxes() {
-    // 清除旧的远程方块
-    playground.querySelectorAll('.remote-box').forEach(el => el.remove());
+          loopCount++;
+          loopsDisplay.textContent = loopCount;
 
-    remoteCursors.forEach((pos, peerId) => {
-      if (peerId === myPeerId) return; // 不渲染自己
-      const box = document.createElement('div');
-      box.className = 'remote-box';
-      box.style.left = pos.x + 'px';
-      box.style.top = pos.y + 'px';
-      box.textContent = peerId.slice(0, 4);
-      playground.appendChild(box);
+          startLoopCycle();
+
+        }, currentRestSec * 1000);
+
+        activeTimers.push(restTimeout);
+
+      }, currentBuzzSec * 1000);
+
+      activeTimers.push(buzzTimeout);
+    }
+
+    // ----- start button handler -----
+    function startHandler() {
+      if (loopActive) {
+        stopLoop();
+        return;
+      }
+
+      let buzz = parseInt(buzzInput.value, 10);
+      let rest = parseInt(restInput.value, 10);
+      if (isNaN(buzz) || buzz < 1) { buzz = 1; buzzInput.value = 1; }
+      if (isNaN(rest) || rest < 1) { rest = 1; restInput.value = 1; }
+
+      buzz = Math.floor(buzz);
+      rest = Math.floor(rest);
+      buzzInput.value = buzz;
+      restInput.value = rest;
+
+      currentBuzzSec = buzz;
+      currentRestSec = rest;
+
+      updatePPM();
+
+      loopCount = 0;
+      loopsDisplay.textContent = '0';
+
+      clearAllTimers();
+
+      initAudio();
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(()=>{});
+      }
+
+      loopActive = true;
+      startBtn.textContent = '⏹ STOP';
+      startBtn.classList.add('stop-active');
+
+      startLoopCycle();
+    }
+
+    startBtn.addEventListener('click', startHandler);
+
+    // ----- tiny buttons with countdown timers – BLANK until pressed -----
+    tinyBtns.forEach((item, index) => {
+      const btn = item.btn;
+      const timerSpan = item.timerSpan;
+      const durationSec = parseInt(btn.dataset.duration, 10);
+
+      let intervalId = null;
+      let remaining = durationSec;
+      let isActive = false;
+
+      function formatTime(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${m}:${s < 10 ? '0' : ''}${s}`;
+      }
+
+      function updateTimerDisplay() {
+        if (!isActive) {
+          timerSpan.textContent = '';
+          return;
+        }
+        if (remaining <= 0) {
+          timerSpan.textContent = '0:00';
+          return;
+        }
+        timerSpan.textContent = formatTime(remaining);
+      }
+
+      function stopTimer() {
+        if (intervalId) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
+        isActive = false;
+        remaining = durationSec;
+        timerSpan.textContent = '';
+        btn.classList.remove('active');
+      }
+
+      function startTimer() {
+        if (isActive) return;
+        isActive = true;
+        remaining = durationSec;
+        updateTimerDisplay();
+        btn.classList.add('active');
+
+        intervalId = setInterval(() => {
+          if (!isActive) return;
+          remaining--;
+          updateTimerDisplay();
+          if (remaining <= 0) {
+            clearInterval(intervalId);
+            intervalId = null;
+            timerSpan.textContent = '0:00';
+          }
+        }, 1000);
+      }
+
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (isActive) {
+          stopTimer();
+        } else {
+          startTimer();
+        }
+      });
     });
-  }
 
-  // ========== 定期更新 peer 数量 ==========
-  setInterval(updatePeerCount, 1000);
+    updatePPM();
 
-  // 暴露到控制台方便调试
-  window.__room = room;
-  window.__sendLike = sendLike;
-  window.__sendPos = sendPos;
+    window.addEventListener('beforeunload', function() {
+      if (loopActive) stopLoop();
+    });
+
+    buzzInput.addEventListener('change', function() {
+      let v = parseInt(this.value, 10);
+      if (isNaN(v) || v < 1) this.value = 1;
+      else this.value = Math.floor(v);
+      updatePPM();
+    });
+    restInput.addEventListener('change', function() {
+      let v = parseInt(this.value, 10);
+      if (isNaN(v) || v < 1) this.value = 1;
+      else this.value = Math.floor(v);
+      updatePPM();
+    });
+
+    buzzInput.addEventListener('input', function() {
+      if (this.value.includes('.')) this.value = Math.floor(parseFloat(this.value) || 1);
+      if (parseInt(this.value, 10) < 1) this.value = 1;
+      updatePPM();
+    });
+    restInput.addEventListener('input', function() {
+      if (this.value.includes('.')) this.value = Math.floor(parseFloat(this.value) || 1);
+      if (parseInt(this.value, 10) < 1) this.value = 1;
+      updatePPM();
+    });
+  })();
 </script>
 </body>
 </html>
