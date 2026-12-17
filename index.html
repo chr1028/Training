@@ -23,64 +23,26 @@
       overflow: hidden;
     }
 
-    /* Wrapper fills 100% of viewport; pushes app to bottom when upright */
-    .app-scroll-wrapper {
+    /* Full portrait screen wrapper */
+    .app-wrapper {
       width: 100vw;
       height: 100vh;
       display: flex;
       flex-direction: column;
-      align-items: stretch;
-      justify-content: flex-end;   /* align app to bottom */
-    }
-
-    /* No invisible borders – remove spacers entirely */
-    /* App container aligns to bottom, full width, 80% height (leaves 20% empty top) */
-    .app-container {
-      width: 100%;
-      height: 80vh;                /* sits at the bottom of upright screen */
-      padding: 0;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    /* BOTTOM HALF – rotated 90° anticlockwise (readable when phone is 90° CW) */
-    .bottom-half {
-      transform: rotate(-90deg);
-      transform-origin: center center;
-      width: 80vh;                 /* fills upright phone height area */
-      height: 100vw;               /* fills upright phone width */
-      max-width: 100vw;
-      max-height: 100vh;
       background: #0a0a0a;
-      border-radius: 0;            /* no rounded corners – clean edges */
       padding: 20px 18px;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.9), inset 0 1px 2px rgba(255, 255, 255, 0.08);
-      border: 1px solid #222222;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      position: relative;
-      overflow: hidden;
     }
 
-    .rotated-content {
+    .content {
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 16px;
       width: 100%;
       height: 100%;
       justify-content: space-between;
     }
 
-    /* Slider + inputs row */
-    .control-panel {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
+    /* Slider */
     .slider-block {
       display: flex;
       flex-direction: column;
@@ -92,13 +54,13 @@
       justify-content: space-between;
       color: #ffffff;
       font-weight: 500;
-      font-size: 0.85rem;
+      font-size: 0.9rem;
       letter-spacing: 0.3px;
     }
 
     input[type="range"] {
       width: 100%;
-      height: 6px;
+      height: 7px;
       background: #1a1a1a;
       border-radius: 20px;
       -webkit-appearance: none;
@@ -110,19 +72,20 @@
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 20px;
-      height: 20px;
+      width: 22px;
+      height: 22px;
       background: #ffffff;
       border-radius: 50%;
-      box-shadow: 0 0 8px #ffffff80;
+      box-shadow: 0 0 10px #ffffff80;
       cursor: pointer;
       border: 2px solid #888888;
       transition: 0.1s;
     }
 
+    /* Inputs */
     .input-row {
       display: flex;
-      gap: 12px;
+      gap: 14px;
       justify-content: space-between;
     }
 
@@ -130,12 +93,12 @@
       flex: 1;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 5px;
     }
 
     .input-group label {
       color: #ffffff;
-      font-size: 0.75rem;
+      font-size: 0.8rem;
       font-weight: 500;
       letter-spacing: 0.5px;
     }
@@ -143,9 +106,9 @@
     .input-group input {
       background: #0f0f0f;
       border: 1.5px solid #333333;
-      border-radius: 16px;
-      padding: 10px 12px;
-      font-size: 1.1rem;
+      border-radius: 18px;
+      padding: 12px 14px;
+      font-size: 1.2rem;
       font-weight: 600;
       color: #ffffff;
       text-align: center;
@@ -156,44 +119,45 @@
 
     .input-group input:focus {
       border-color: #ffffff;
-      box-shadow: 0 0 8px #ffffff40;
+      box-shadow: 0 0 10px #ffffff40;
     }
 
-    /* Start/Stop button – black & white only (no yellow) */
+    /* Start/Stop button – black & white only */
     .start-btn {
       background: #1a1a1a;
       border: 2px solid #ffffff;
       border-radius: 50px;
-      padding: 13px 0;
-      font-size: 1.2rem;
+      padding: 15px 0;
+      font-size: 1.3rem;
       font-weight: 700;
       letter-spacing: 1px;
       color: #ffffff;
       text-transform: uppercase;
-      box-shadow: 0 5px 10px #00000080;
+      box-shadow: 0 6px 12px #00000080;
       transition: 0.1s;
       cursor: pointer;
-      margin-top: 2px;
+      margin-top: 4px;
+      -webkit-tap-highlight-color: transparent;
+      outline: none;
     }
 
     .start-btn:active {
       background: #333333;
       transform: scale(0.97);
-      box-shadow: 0 2px 5px #00000060;
+      box-shadow: 0 3px 6px #00000060;
     }
 
-    /* Make sure STOP state also black & white (override any yellow) */
-    .start-btn.stop-active {
-      background: #1a1a1a;
-      border-color: #ffffff;
-      color: #ffffff;
+    .start-btn:focus,
+    .start-btn:focus-visible {
+      outline: none;
+      box-shadow: 0 6px 12px #00000080;
     }
 
     /* Stats panel */
     .stats-panel {
       background: #0a0a0a;
-      border-radius: 24px;
-      padding: 10px 14px;
+      border-radius: 28px;
+      padding: 12px 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -208,7 +172,7 @@
     }
 
     .stat-label {
-      font-size: 0.6rem;
+      font-size: 0.65rem;
       text-transform: uppercase;
       letter-spacing: 1px;
       color: #aaaaaa;
@@ -216,29 +180,29 @@
     }
 
     .stat-value {
-      font-size: 1.7rem;
+      font-size: 1.9rem;
       font-weight: 800;
       color: #ffffff;
       line-height: 1.1;
       font-variant-numeric: tabular-nums;
     }
 
-    /* Tiny buttons – clickable, blank until pressed */
+    /* Tiny buttons – blank until pressed */
     .tiny-btn-row {
       display: flex;
       justify-content: space-between;
-      gap: 5px;
-      margin-top: 2px;
+      gap: 6px;
+      margin-top: 4px;
     }
 
     .tiny-btn {
       background: #111111;
       border: 1px solid #333333;
-      border-radius: 20px;
+      border-radius: 24px;
       color: #ffffff;
-      font-size: 0.6rem;
+      font-size: 0.65rem;
       font-weight: 600;
-      padding: 8px 0;
+      padding: 10px 0;
       flex: 1;
       text-align: center;
       text-transform: uppercase;
@@ -251,10 +215,10 @@
       align-items: center;
       justify-content: center;
       line-height: 1.1;
-      min-height: 44px;
+      min-height: 50px;
       position: relative;
-      z-index: 10;                 /* ensure clickable above everything */
-      pointer-events: auto;        /* explicitly clickable */
+      z-index: 10;
+      pointer-events: auto;
     }
 
     .tiny-btn.active {
@@ -265,13 +229,13 @@
     }
 
     .tiny-btn .timer-badge {
-      font-size: 0.55rem;
+      font-size: 0.6rem;
       font-weight: 700;
       color: #ffffff;
-      margin-top: 2px;
+      margin-top: 3px;
       background: #1a1a1a;
-      padding: 1px 5px;
-      border-radius: 30px;
+      padding: 2px 6px;
+      border-radius: 40px;
       letter-spacing: 0.3px;
       display: none;
     }
@@ -281,7 +245,7 @@
     }
 
     .status-text {
-      font-size: 0.55rem;
+      font-size: 0.6rem;
       font-weight: 600;
       max-width: 100%;
       white-space: nowrap;
@@ -295,87 +259,80 @@
     }
 
     .spacer {
-      height: 2px;
+      height: 4px;
     }
   </style>
 </head>
 <body>
-<div class="app-scroll-wrapper">
-  <!-- App container aligned to bottom, no invisible borders -->
-  <div class="app-container">
-    <!-- BOTTOM HALF – rotated 90° anticlockwise (readable when phone is 90° CW) -->
-    <div class="bottom-half">
-      <div class="rotated-content">
+<div class="app-wrapper">
+  <div class="content">
 
-        <!-- Volume slider -->
-        <div class="slider-block">
-          <div class="slider-label">
-            <span>VOLUME</span>
-            <span id="volumePercent">70%</span>
-          </div>
-          <input type="range" id="volumeSlider" min="0" max="100" value="70" step="1">
-        </div>
+    <!-- Volume slider -->
+    <div class="slider-block">
+      <div class="slider-label">
+        <span>VOLUME</span>
+        <span id="volumePercent">70%</span>
+      </div>
+      <input type="range" id="volumeSlider" min="0" max="100" value="70" step="1">
+    </div>
 
-        <!-- Active & Rest inputs -->
-        <div class="input-row">
-          <div class="input-group">
-            <label>ACTIVE (sec)</label>
-            <input type="number" id="buzzSeconds" value="5" min="1" max="60" step="1">
-          </div>
-          <div class="input-group">
-            <label>REST (sec)</label>
-            <input type="number" id="restSeconds" value="25" min="1" max="60" step="1">
-          </div>
-        </div>
-
-        <!-- Start/Stop button – black & white only -->
-        <button class="start-btn" id="startBtn"> </button>
-
-        <!-- Stats: Pushups Per Minute + total Pushups -->
-        <div class="stats-panel">
-          <div class="stat-item">
-            <span class="stat-label">PUSHUPS / MIN</span>
-            <span class="stat-value" id="ppmDisplay">2</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">PUSHUPS</span>
-            <span class="stat-value" id="loopsDisplay">0</span>
-          </div>
-        </div>
-
-        <!-- Five tiny buttons – BLANK until pressed, fully clickable -->
-        <div class="tiny-btn-row">
-          <div class="tiny-btn" id="btn1" data-duration="1800">
-            <span class="status-text">BRB SNACKS</span>
-            <span class="timer-badge" id="timer1"></span>
-          </div>
-          <div class="tiny-btn" id="btn2" data-duration="1800">
-            <span class="status-text">BRB EATING</span>
-            <span class="timer-badge" id="timer2"></span>
-          </div>
-          <div class="tiny-btn" id="btn3" data-duration="1800">
-            <span class="status-text">BRB SHOWER</span>
-            <span class="timer-badge" id="timer3"></span>
-          </div>
-          <div class="tiny-btn" id="btn4" data-duration="600">
-            <span class="status-text">BRB BATHROOM</span>
-            <span class="timer-badge" id="timer4"></span>
-          </div>
-          <div class="tiny-btn" id="btn5" data-duration="120">
-            <span class="status-text">STREAM END</span>
-            <span class="timer-badge" id="timer5"></span>
-          </div>
-        </div>
-
-        <div class="spacer"></div>
+    <!-- Active & Rest inputs -->
+    <div class="input-row">
+      <div class="input-group">
+        <label>ACTIVE (sec)</label>
+        <input type="number" id="buzzSeconds" value="5" min="1" max="60" step="1">
+      </div>
+      <div class="input-group">
+        <label>REST (sec)</label>
+        <input type="number" id="restSeconds" value="25" min="1" max="60" step="1">
       </div>
     </div>
+
+    <!-- Start/Stop button -->
+    <button class="start-btn" id="startBtn"> </button>
+
+    <!-- Stats -->
+    <div class="stats-panel">
+      <div class="stat-item">
+        <span class="stat-label">PUSHUPS / MIN</span>
+        <span class="stat-value" id="ppmDisplay">2</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">PUSHUPS</span>
+        <span class="stat-value" id="loopsDisplay">0</span>
+      </div>
+    </div>
+
+    <!-- Five tiny buttons -->
+    <div class="tiny-btn-row">
+      <div class="tiny-btn" id="btn1" data-duration="1800">
+        <span class="status-text">BRB SNACKS</span>
+        <span class="timer-badge" id="timer1"></span>
+      </div>
+      <div class="tiny-btn" id="btn2" data-duration="1800">
+        <span class="status-text">BRB EATING</span>
+        <span class="timer-badge" id="timer2"></span>
+      </div>
+      <div class="tiny-btn" id="btn3" data-duration="1800">
+        <span class="status-text">BRB SHOWER</span>
+        <span class="timer-badge" id="timer3"></span>
+      </div>
+      <div class="tiny-btn" id="btn4" data-duration="600">
+        <span class="status-text">BRB BATHROOM</span>
+        <span class="timer-badge" id="timer4"></span>
+      </div>
+      <div class="tiny-btn" id="btn5" data-duration="120">
+        <span class="status-text">STREAM END</span>
+        <span class="timer-badge" id="timer5"></span>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
   </div>
 </div>
 
 <script>
   (function(){
-    // ----- DOM elements -----
     const volumeSlider = document.getElementById('volumeSlider');
     const volumePercent = document.getElementById('volumePercent');
     const buzzInput = document.getElementById('buzzSeconds');
@@ -384,7 +341,6 @@
     const ppmDisplay = document.getElementById('ppmDisplay');
     const loopsDisplay = document.getElementById('loopsDisplay');
 
-    // tiny buttons and timers
     const tinyBtns = [
       { btn: document.getElementById('btn1'), timerSpan: document.getElementById('timer1') },
       { btn: document.getElementById('btn2'), timerSpan: document.getElementById('timer2') },
@@ -393,13 +349,11 @@
       { btn: document.getElementById('btn5'), timerSpan: document.getElementById('timer5') }
     ];
 
-    // ----- Audio context & oscillator (buzzer) -----
     let audioCtx = null;
     let oscillator = null;
     let gainNode = null;
     let isBuzzing = false;
 
-    // ----- Timer / loop state -----
     let loopActive = false;
     let buzzTimeout = null;
     let restTimeout = null;
@@ -411,7 +365,6 @@
 
     let activeTimers = [];
 
-    // ----- Helper: update PPM display -----
     function updatePPM() {
       let buzz = parseInt(buzzInput.value, 10);
       let rest = parseInt(restInput.value, 10);
@@ -433,7 +386,6 @@
       }
     });
 
-    // ----- Audio setup / buzzer -----
     function initAudio() {
       if (audioCtx) return;
       try {
@@ -471,7 +423,6 @@
       isBuzzing = false;
     }
 
-    // ----- clear all active timeouts -----
     function clearAllTimers() {
       if (buzzTimeout) {
         clearTimeout(buzzTimeout);
@@ -485,17 +436,14 @@
       activeTimers = [];
     }
 
-    // ----- stop the loop completely -----
     function stopLoop() {
       loopActive = false;
       clearAllTimers();
       stopBuzzing();
       currentPhase = 'idle';
       startBtn.textContent = ' ';
-      startBtn.classList.remove('stop-active');
     }
 
-    // ----- core loop function: buzz -> rest -> repeat -----
     function startLoopCycle() {
       if (!loopActive) return;
 
@@ -525,7 +473,6 @@
       activeTimers.push(buzzTimeout);
     }
 
-    // ----- start button handler -----
     function startHandler() {
       if (loopActive) {
         stopLoop();
@@ -559,14 +506,12 @@
 
       loopActive = true;
       startBtn.textContent = ' ';
-      startBtn.classList.add('stop-active');
 
       startLoopCycle();
     }
 
     startBtn.addEventListener('click', startHandler);
 
-    // ----- tiny buttons with countdown timers – BLANK until pressed -----
     tinyBtns.forEach((item, index) => {
       const btn = item.btn;
       const timerSpan = item.timerSpan;
