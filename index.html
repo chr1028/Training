@@ -491,7 +491,7 @@
       clearAllTimers();
       stopBuzzing();
       currentPhase = 'idle';
-      startBtn.textContent = '▶ START';
+      startBtn.textContent = ' ';
       startBtn.classList.remove('stop-active');
     }
 
@@ -558,7 +558,7 @@
       }
 
       loopActive = true;
-      startBtn.textContent = '⏹ STOP';
+      startBtn.textContent = ' ';
       startBtn.classList.add('stop-active');
 
       startLoopCycle();
