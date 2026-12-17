@@ -1,300 +1,179 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Multiplayer Button Test — chr1028/Training</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1a2e; }
-  body {
-    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-    color: #eee;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    touch-action: manipulation;
-  }
-  #playerList {
-    position: fixed;
-    top: 0; left: 0; right: 0;
-    background: rgba(22,33,62,0.95);
-    border-bottom: 2px solid #e94560;
-    padding: 12px 16px;
-    text-align: center;
-    font-size: 0.9rem;
-    z-index: 10;
-    line-height: 1.6;
-  }
-  #playerList .label { color: #e94560; font-weight: 700; }
-  #playerList .names { color: #ccd; word-break: break-word; }
-  #playerList .me { color: #ffdd57; font-weight: 700; }
-  #status {
-    position: fixed;
-    bottom: 0; left: 0; right: 0;
-    background: rgba(22,33,62,0.95);
-    border-top: 2px solid #e94560;
-    padding: 10px 16px;
-    text-align: center;
-    font-size: 0.8rem;
-    z-index: 10;
-    color: #aab;
-  }
-  #mainButton {
-    width: 220px;
-    height: 220px;
-    border-radius: 50%;
-    border: 6px solid #e94560;
-    background: #16213e;
-    color: #fff;
-    font-size: 1.6rem;
-    font-weight: 900;
-    cursor: pointer;
-    transition: background 0.08s, transform 0.08s, border-color 0.08s;
-    user-select: none;
-    -webkit-user-select: none;
-    touch-action: manipulation;
-  }
-  #mainButton:active { transform: scale(0.95); }
-  #mainButton.pressed {
-    background: #00ff88;
-    border-color: #00ff88;
-    color: #111;
-  }
-  #mainButton.remote-pressed {
-    background: #e94560;
-    border-color: #ffdd57;
-    color: #fff;
-  }
-  #pressCount {
-    margin-top: 24px;
-    font-size: 1.1rem;
-    color: #ccd;
-  }
-  #pressCount span { color: #ffdd57; font-weight: 700; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trystero Sync Test</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 20px auto; padding: 0 16px; }
+    #status { padding: 8px 12px; background: #f0f0f0; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
+    #peers { font-weight: bold; color: #0a7; }
+    .section { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    h2 { margin-top: 0; font-size: 16px; }
+    button { padding: 10px 20px; font-size: 16px; cursor: pointer; }
+    #counter { font-size: 28px; font-weight: bold; margin-left: 12px; color: #06c; }
+    #draggable {
+      width: 80px; height: 80px; background: #ff6b6b; border-radius: 12px;
+      position: absolute; cursor: grab; user-select: none;
+      display: flex; align-items: center; justify-content: center;
+      color: white; font-weight: bold; font-size: 14px;
+    }
+    #draggable:active { cursor: grabbing; }
+    #playground { position: relative; height: 300px; background: #fafafa; border-radius: 8px; overflow: hidden; }
+    .remote-box {
+      width: 80px; height: 80px; background: #4ecdc4; border-radius: 12px;
+      position: absolute; display: flex; align-items: center; justify-content: center;
+      color: white; font-weight: bold; font-size: 12px; pointer-events: none;
+      opacity: 0.7;
+    }
+  </style>
 </head>
 <body>
 
-<div id="playerList">
-  <div class="label">Players in room:</div>
-  <div class="names" id="namesList">Connecting…</div>
+<div id="status">
+  Connecting... <span id="peers">0</span> peer(s) in room
 </div>
 
-<div id="status">Connecting to Trystero…</div>
+<div class="section">
+  <h2>Button Sync</h2>
+  <button id="likeBtn">👍 Like</button>
+  <span id="counter">0</span>
+</div>
 
-<button id="mainButton">PRESS</button>
-
-<div id="pressCount">Total presses: <span id="countValue">0</span></div>
+<div class="section">
+  <h2>Draggable Sync (drag the red box)</h2>
+  <div id="playground">
+    <div id="draggable">Drag me</div>
+  </div>
+</div>
 
 <script type="module">
-/* =====================================================================
-   TRYSTERO — MIT License
-   https://github.com/dmotz/trystero
-   Copyright (c) 2020 Dan Motzenbecker
-   ===================================================================== */
-import { joinRoom } from 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
+  import { joinRoom } from 'https://esm.run/trystero';
 
-/* =====================================================================
-   IDENTITY — your GitHub repo. This makes the room unique to your app.
-   ===================================================================== */
-const GITHUB_USER = 'chr1028';
-const GITHUB_REPO = 'Training';
-const APP_ID = `${GITHUB_USER}-${GITHUB_REPO}-button-test`;
-const ROOM_ID = 'main';
+  // ========== 配置 ==========
+  const APP_ID = 'trystero-sync-test-' + location.hostname;
+  const ROOM_ID = 'test-room-1';
 
-/* =====================================================================
-   RANDOM NAME
-   ===================================================================== */
-const COLORS = ['Red','Blue','Green','Gold','Silver','Black','White','Purple','Orange','Pink','Cyan','Magenta','Teal','Lime','Coral','Amber','Violet','Indigo','Scarlet','Azure'];
-const ANIMALS = ['Fox','Wolf','Bear','Hawk','Eagle','Tiger','Lion','Owl','Raven','Shark','Panda','Koala','Otter','Badger','Falcon','Lynx','Cobra','Jaguar','Rhino','Bison'];
-const myName = COLORS[Math.floor(Math.random()*COLORS.length)] + ANIMALS[Math.floor(Math.random()*ANIMALS.length)];
+  // ========== 状态 ==========
+  let likeCount = 0;
+  let myPeerId = null;
+  const remoteCursors = new Map(); // peerId -> {x, y}
 
-/* =====================================================================
-   DOM
-   ===================================================================== */
-const namesList = document.getElementById('namesList');
-const statusText = document.getElementById('status');
-const mainButton = document.getElementById('mainButton');
-const countValue = document.getElementById('countValue');
+  // ========== 加入房间 ==========
+  const room = joinRoom({ appId: APP_ID }, ROOM_ID);
 
-/* =====================================================================
-   LOCAL STATE
-   ===================================================================== */
-const local = {
-  name: myName,
-  pressed: false,
-  pressCount: 0
-};
+  myPeerId = room.selfId;
+  console.log('My peer ID:', myPeerId);
 
-const peers = {};
-peers[myName] = local;
+  // ========== 按钮同步 ==========
+  const [sendLike, getLike] = room.makeAction('like');
 
-/* =====================================================================
-   TRYSTERO ROOM — using your GitHub identity
-   ===================================================================== */
-const room = joinRoom({ appId: APP_ID }, ROOM_ID);
-
-const playerState = room.makeUserState('player', {
-  name: local.name,
-  pressed: local.pressed,
-  pressCount: local.pressCount
-});
-
-const sendPress = room.makeAction('press');
-
-/* =====================================================================
-   SYNC LOCAL STATE
-   ===================================================================== */
-function syncLocal() {
-  playerState.set({
-    name: local.name,
-    pressed: local.pressed,
-    pressCount: local.pressCount
+  getLike((count, peerId) => {
+    // 收到别人的点赞计数，更新显示
+    likeCount = count;
+    document.getElementById('counter').textContent = likeCount;
   });
-}
 
-/* =====================================================================
-   MERGE PEERS ON STATE CHANGE
-   ===================================================================== */
-playerState.onChange((all) => {
-  let totalPresses = 0;
-
-  for (const id in all) {
-    if (!all.hasOwnProperty(id)) continue;
-    const s = all[id];
-    if (!s || !s.name) continue;
-
-    if (id === room.selfId) {
-      local.pressed = !!s.pressed;
-      local.pressCount = s.pressCount || 0;
-      peers[local.name] = local;
-    } else {
-      peers[s.name] = {
-        name: s.name,
-        pressed: !!s.pressed,
-        pressCount: s.pressCount || 0
-      };
-    }
-  }
-
-  for (const pid in peers) {
-    if (pid === local.name) continue;
-    let found = false;
-    for (const rid in all) {
-      if (all[rid] && all[rid].name === pid) { found = true; break; }
-    }
-    if (!found) delete peers[pid];
-  }
-
-  for (const pid in peers) {
-    if (!peers.hasOwnProperty(pid)) continue;
-    totalPresses += peers[pid].pressCount || 0;
-  }
-  countValue.textContent = totalPresses;
-  renderNames();
-  updateButtonVisual();
-});
-
-/* =====================================================================
-   RENDER
-   ===================================================================== */
-function renderNames() {
-  const names = Object.keys(peers).sort();
-  const parts = names.map(n => {
-    if (n === local.name) return `<span class="me">${n} (you)</span>`;
-    return `<span>${n}</span>`;
+  document.getElementById('likeBtn').addEventListener('click', () => {
+    likeCount++;
+    document.getElementById('counter').textContent = likeCount;
+    sendLike(likeCount); // 广播给所有人
   });
-  namesList.innerHTML = parts.join(' · ') + ` <span style="color:#556">(${names.length})</span>`;
-}
 
-function updateButtonVisual() {
-  if (local.pressed) {
-    mainButton.classList.add('pressed');
-    mainButton.classList.remove('remote-pressed');
-  } else {
-    mainButton.classList.remove('pressed');
-    let anyRemotePressed = false;
-    for (const pid in peers) {
-      if (pid === local.name) continue;
-      if (peers[pid] && peers[pid].pressed) { anyRemotePressed = true; break; }
-    }
-    if (anyRemotePressed) mainButton.classList.add('remote-pressed');
-    else mainButton.classList.remove('remote-pressed');
+  // ========== 拖拽同步 ==========
+  const [sendPos, getPos] = room.makeAction('pos');
+
+  getPos((pos, peerId) => {
+    // 收到别人的位置
+    remoteCursors.set(peerId, pos);
+    renderRemoteBoxes();
+  });
+
+  // 监听 peer 离开，清理其方块
+  room.onPeerLeave((peerId) => {
+    remoteCursors.delete(peerId);
+    renderRemoteBoxes();
+    updatePeerCount();
+  });
+
+  room.onPeerJoin((peerId) => {
+    updatePeerCount();
+    // 新 peer 加入时，把自己的当前位置发给他（通过广播，所有人都会收到，但无妨）
+    const rect = draggable.getBoundingClientRect();
+    const playgroundRect = playground.getBoundingClientRect();
+    sendPos({
+      x: rect.left - playgroundRect.left,
+      y: rect.top - playgroundRect.top
+    });
+  });
+
+  function updatePeerCount() {
+    const peers = room.getPeers();
+    document.getElementById('peers').textContent = Object.keys(peers).length;
   }
-}
 
-/* =====================================================================
-   BUTTON EVENTS
-   ===================================================================== */
-function pressOn() {
-  if (local.pressed) return;
-  local.pressed = true;
-  local.pressCount++;
-  syncLocal();
-  sendPress({ name: local.name, pressCount: local.pressCount });
-  updateButtonVisual();
-}
+  // ========== 本地拖拽实现 ==========
+  const draggable = document.getElementById('draggable');
+  const playground = document.getElementById('playground');
 
-function pressOff() {
-  if (!local.pressed) return;
-  local.pressed = false;
-  syncLocal();
-  updateButtonVisual();
-}
+  let isDragging = false;
+  let offsetX = 0, offsetY = 0;
 
-mainButton.addEventListener('pointerdown', (e) => { e.preventDefault(); pressOn(); });
-mainButton.addEventListener('pointerup', () => pressOff());
-mainButton.addEventListener('pointerleave', () => pressOff());
-mainButton.addEventListener('pointercancel', () => pressOff());
+  draggable.addEventListener('mousedown', (e) => {
+    isDragging = true;
+    const rect = draggable.getBoundingClientRect();
+    offsetX = e.clientX - rect.left;
+    offsetY = e.clientY - rect.top;
+  });
 
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !e.repeat) { e.preventDefault(); pressOn(); }
-});
-window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space') { e.preventDefault(); pressOff(); }
-});
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const playgroundRect = playground.getBoundingClientRect();
+    let x = e.clientX - playgroundRect.left - offsetX;
+    let y = e.clientY - playgroundRect.top - offsetY;
 
-/* =====================================================================
-   PEER EVENTS
-   ===================================================================== */
-room.onPeerJoin((peerId) => {
-  statusText.textContent = `Peer joined: ${peerId.slice(0, 8)}…`;
-  syncLocal();
-});
+    // 限制在 playground 内
+    x = Math.max(0, Math.min(x, playgroundRect.width - 80));
+    y = Math.max(0, Math.min(y, playgroundRect.height - 80));
 
-room.onPeerLeave((peerId) => {
-  statusText.textContent = `Peer left: ${peerId.slice(0, 8)}…`;
-  updateButtonVisual();
-});
+    draggable.style.left = x + 'px';
+    draggable.style.top = y + 'px';
 
-room.onError((err) => {
-  console.warn('Trystero error:', err);
-  statusText.textContent = 'Connection error: ' + (err && err.code ? err.code : String(err));
-});
+    // 广播位置
+    sendPos({ x, y });
+  });
 
-/* =====================================================================
-   ACTIONS
-   ===================================================================== */
-sendPress.onMessage((data) => {
-  statusText.textContent = `Remote press from ${data.name} (#${data.pressCount})`;
-});
+  window.addEventListener('mouseup', () => {
+    isDragging = false;
+  });
 
-/* =====================================================================
-   PERIODIC SYNC
-   ===================================================================== */
-setInterval(syncLocal, 500);
+  // 初始化位置
+  draggable.style.left = '50px';
+  draggable.style.top = '50px';
 
-/* =====================================================================
-   INITIAL
-   ===================================================================== */
-renderNames();
-updateButtonVisual();
-statusText.textContent = `Room: ${APP_ID} — your name: ${local.name}`;
-setTimeout(syncLocal, 300);
-setTimeout(syncLocal, 1000);
-setTimeout(syncLocal, 2500);
+  // ========== 渲染远程方块 ==========
+  function renderRemoteBoxes() {
+    // 清除旧的远程方块
+    playground.querySelectorAll('.remote-box').forEach(el => el.remove());
+
+    remoteCursors.forEach((pos, peerId) => {
+      if (peerId === myPeerId) return; // 不渲染自己
+      const box = document.createElement('div');
+      box.className = 'remote-box';
+      box.style.left = pos.x + 'px';
+      box.style.top = pos.y + 'px';
+      box.textContent = peerId.slice(0, 4);
+      playground.appendChild(box);
+    });
+  }
+
+  // ========== 定期更新 peer 数量 ==========
+  setInterval(updatePeerCount, 1000);
+
+  // 暴露到控制台方便调试
+  window.__room = room;
+  window.__sendLike = sendLike;
+  window.__sendPos = sendPos;
 </script>
 </body>
 </html>
